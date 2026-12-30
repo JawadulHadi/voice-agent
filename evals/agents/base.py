@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from truesheet.backend import TimesheetBackend
-from truesheet.domain import Employee, Job, Scenario
+from voice_agent.backend import TimesheetBackend
+from voice_agent.domain import Employee, Job, Scenario
 
 from ..schema import KIND_SPEECH
 

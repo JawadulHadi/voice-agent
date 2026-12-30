@@ -13,6 +13,9 @@ evals/reports/*.json
 evals/reports/*.md
 !evals/reports/.gitkeep
 
+# Local timesheet database
+*.db
+
 # Secrets
 .env
 .env.*

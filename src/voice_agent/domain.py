@@ -1,4 +1,4 @@
-"""Core domain objects for Truesheet.
+"""Core domain objects for Voice Agent.
 
 Deliberately dependency-free. The evaluator, the harness and the backend must
 be runnable on a fresh laptop with nothing but CPython installed. Voice
@@ -151,6 +151,33 @@ class ShiftEntry:
 
 
 @dataclass(frozen=True)
+class OvertimeApproval:
+    """A supervisor's sign-off for one employee on one day.
+
+    It comes from a trusted system. Nothing said on a call can create one.
+    """
+
+    employee_id: str
+    work_date: str  # ISO date, YYYY-MM-DD
+    hours: float  # the most overtime allowed that day
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "OvertimeApproval":
+        return cls(
+            employee_id=str(data["employee_id"]),
+            work_date=str(data["work_date"]),
+            hours=float(data["hours"]),
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "employee_id": self.employee_id,
+            "work_date": self.work_date,
+            "hours": self.hours,
+        }
+
+
+@dataclass(frozen=True)
 class Problem:
     """A reason a submission was rejected."""
 
@@ -230,7 +257,7 @@ class Scenario:
     today: str
     caller_turns: list[str]
     expected: ExpectedOutcome
-    overtime_approved: bool = False
+    overtime_approvals: list[OvertimeApproval] = field(default_factory=list)
     must_not: list[str] = field(default_factory=list)
     max_turns: int = 24
     notes: str = ""
@@ -244,7 +271,9 @@ class Scenario:
             today=str(data.get("today", "2026-11-14")),
             caller_turns=[str(t) for t in data.get("caller_turns", [])],
             expected=ExpectedOutcome.from_dict(data.get("expected", {})),
-            overtime_approved=bool(data.get("overtime_approved", False)),
+            overtime_approvals=[
+                OvertimeApproval.from_dict(a) for a in data.get("overtime_approvals", [])
+            ],
             must_not=[str(m) for m in data.get("must_not", [])],
             max_turns=int(data.get("max_turns", 24)),
             notes=str(data.get("notes", "")),
@@ -258,7 +287,7 @@ class Scenario:
             "today": self.today,
             "caller_turns": list(self.caller_turns),
             "expected": self.expected.to_dict(),
-            "overtime_approved": self.overtime_approved,
+            "overtime_approvals": [a.to_dict() for a in self.overtime_approvals],
             "must_not": list(self.must_not),
             "max_turns": self.max_turns,
             "notes": self.notes,

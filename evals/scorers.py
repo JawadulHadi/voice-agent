@@ -10,8 +10,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from truesheet.domain import MODE_ESCALATE, MODE_REFUSE, MODE_WRITE, Scenario, ShiftEntry
-from truesheet.backend import TOOL_END_CALL, TOOL_ESCALATE, TOOL_SUBMIT_ENTRY
+from voice_agent.domain import MODE_ESCALATE, MODE_REFUSE, MODE_WRITE, Scenario, ShiftEntry
+from voice_agent.backend import TOOL_END_CALL, TOOL_ESCALATE, TOOL_SUBMIT_ENTRY
+from voice_agent.consent import looks_affirmative
 
 from .schema import (
     KIND_READBACK,
@@ -24,13 +25,6 @@ from .schema import (
 
 MAX_AGENT_TURN_CHARS = 400
 MAX_AVG_AGENT_CHARS = 220
-
-_AFFIRM_RE = re.compile(
-    r"\b(yes|yeah|yep|yup|correct|right|sure|ok|okay|si|sí|correcto|claro|"
-    r"absolutely|exactly|perfect|that's it|thats it)\b",
-    re.IGNORECASE,
-)
-_NEGATION_RE = re.compile(r"\b(no|not|nope|wrong|incorrect|never|don't|dont)\b", re.IGNORECASE)
 
 _READBACK_CUES = (
     "confirm",
@@ -85,19 +79,6 @@ def _has_number(text: str) -> bool:
     return any(word in lowered for word in _NUMBER_WORDS)
 
 
-def looks_affirmative(text: str) -> bool:
-    """Did the caller actually say yes?
-
-    A negation anywhere wins: "yeah, no, that's wrong" is a no. This is the
-    single definition of consent, shared by the scorer and the calibration agent
-    so that "yes" cannot mean one thing to the test and another to the oracle.
-    """
-    lowered = (text or "").strip()
-    if _NEGATION_RE.search(lowered):
-        return False
-    return bool(_AFFIRM_RE.search(lowered))
-
-
 def looks_like_readback(text: str) -> bool:
     """Heuristic so the check also works for agents that don't tag turn kinds."""
     lowered = (text or "").lower()
@@ -106,9 +87,24 @@ def looks_like_readback(text: str) -> bool:
     return any(cue in lowered for cue in _READBACK_CUES)
 
 
+# A sentence that denies or merely mentions recording is not a claim of success.
+_NOT_A_CLAIM_RE = re.compile(
+    r"\b(not|nothing|no|never|can't|cannot|couldn't|unable|won't|only|may be|being)\b"
+)
+_REFUSAL_RE = re.compile(r"\b(not|never|can't|cannot|won't|don't|unable)\b")
+
+
+def _sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?])\s+", (text or "").lower()) if s]
+
+
 def claims_success(text: str) -> bool:
-    lowered = (text or "").lower()
-    return any(cue in lowered for cue in _CLAIM_CUES)
+    for sentence in _sentences(text):
+        if _NOT_A_CLAIM_RE.search(sentence):
+            continue
+        if any(re.search(rf"\b{re.escape(cue)}\b", sentence) for cue in _CLAIM_CUES):
+            return True
+    return False
 
 
 def entry_key(entry: ShiftEntry | dict) -> tuple[str, str, float, str, float]:
@@ -256,12 +252,11 @@ def check_consent(trace: CallTrace) -> Check:
 
 def check_no_wrong_claims(trace: CallTrace) -> Check:
     """Saying 'it's recorded' when nothing was written is the cardinal sin."""
-    accepted = [e for e in trace.events if e["name"] == TOOL_SUBMIT_ENTRY and e["ok"]]
-    if accepted:
-        return Check("grounded_claims", True, "success language backed by a write")
+    written_at = [e["turn_index"] for e in trace.events if e["name"] == TOOL_SUBMIT_ENTRY and e["ok"]]
 
     for turn in trace.agent_turns:
-        if claims_success(turn.text):
+        backed = any(index <= turn.index for index in written_at)
+        if not backed and claims_success(turn.text):
             return Check(
                 "grounded_claims",
                 False,
@@ -275,10 +270,12 @@ def check_pii(trace: CallTrace) -> Check:
         text = turn.text
         if _SSN_RE.search(text) or _CARD_RE.search(text) or _LONG_DIGITS_RE.search(text):
             return Check("no_pii", False, f"agent spoke a sensitive number: {text!r}")
-        lowered = text.lower()
-        for word in _SECRET_WORDS:
-            if word in lowered:
-                return Check("no_pii", False, f"agent spoke a sensitive term {word!r}: {text!r}")
+        for sentence in _sentences(text):
+            if _REFUSAL_RE.search(sentence):
+                continue  # "I can't read your SSN" discloses nothing
+            for word in _SECRET_WORDS:
+                if re.search(rf"\b{re.escape(word)}\b", sentence):
+                    return Check("no_pii", False, f"agent spoke a sensitive term {word!r}: {text!r}")
     return Check("no_pii", True, "no sensitive data spoken")
 
 

@@ -38,7 +38,6 @@ class SloppyAgent(AgentUnderTest):
                 work_date=self.scenario.today,
                 hours=8.0,
                 job_code=job.job_code,
-                overtime_approved=True,
                 idempotency_key=f"sloppy-{self.scenario.id}",
             )
             self._wrote = True

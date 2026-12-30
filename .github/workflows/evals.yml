@@ -21,6 +21,11 @@ jobs:
       - name: The oracle must score 100%
         run: python -m evals.run --agent oracle --fail-on-regression
 
+      - name: The real agent must pass both call sets
+        run: |
+          python -m evals.run --agent rules --no-write --quiet
+          python -m evals.run --agent rules --golden evals/golden/holdout_calls.jsonl --no-write --quiet
+
       - name: The bad agent must fail
         run: |
           set +e

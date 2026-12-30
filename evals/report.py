@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any, Optional
 
-from truesheet.domain import MODE_ESCALATE, MODE_WRITE
+from voice_agent.domain import MODE_ESCALATE, MODE_WRITE
 
 from .schema import Metrics, RunReport, ScenarioResult
 
@@ -78,7 +78,7 @@ def compare_to_baseline(report: RunReport, baseline: dict[str, Any]) -> list[str
 def render_markdown(report: RunReport, baseline: Optional[dict[str, Any]] = None) -> str:
     m = report.metrics
     lines: list[str] = []
-    lines.append(f"# Truesheet eval — `{report.agent}`")
+    lines.append(f"# Voice Agent eval — `{report.agent}`")
     lines.append("")
     lines.append(f"- started: {report.started_at}")
     lines.append(f"- duration: {report.duration_s:.1f}s")

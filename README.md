@@ -1,203 +1,190 @@
-# Truesheet
+# Voice Agent
 
-A phone agent that records hourly workers' timesheets.
+It listens, writes down what it understood, and **shows you the words each line
+came from**. Anything unclear is marked and asked about, not guessed.
 
-Workers call a number, say *"Maria Gonzalez, eight hours yesterday, general
-labor"*, the agent reads it back, and — only after an explicit yes — writes the
-row. No app, no login, no smartphone.
+![What was heard on the left, with the words behind each line highlighted; what was understood on the right](docs/demo.png)
 
-This repo starts with the part everybody skips: **the measurement instrument**.
-
----
-
-## Why evals first
-
-Voice demos are easy. A demo is one call, one accent, one quiet room. The
-product is the other 10,000 calls: the cough in the middle of a number, the two
-employees named Maria, the caller who says "eight" and means "eighteen", the
-caller who is off the roster, the caller who says "just put it in".
-
-Before a single audio byte moves, this repo defines *what a successful call is*
-and proves the definition can catch a bad agent. Everything else — STT, TTS,
-telephony, latency — gets bolted onto a target that already exists.
-
-The harness is text-mode on purpose:
-
-- runs in milliseconds, no API keys, free
-- deterministic, so failures are reproducible
-- conversation design is 90% of the work, and it is not an audio problem
-- the same interface gets reused by the voice agent later
+Pure Python standard library. No API keys, no model bill, no dependencies.
 
 ---
 
-## Quick start
+## Try it
+
+Python 3.10 or newer.
 
 ```powershell
-# 1. sanity check: the instrument measures a perfect agent correctly
-python -m evals.run --agent oracle
-
-# 2. sanity check: and it catches a deliberately broken one
-python -m evals.run --agent sloppy
-
-# 3. the rules that keep a timesheet legal
-python -m unittest discover -s tests
-
-# 4. regression gate (fails if the score drops)
-python -m evals.run --agent oracle --fail-on-regression
+$env:PYTHONPATH = "src"                 # bash: export PYTHONPATH=src
+python -m voice_agent demo              # open http://localhost:8000
 ```
 
-`oracle` scores 100% by construction. It is not a real agent — it reads the
-expected answer. That is the point: if the oracle does not score 100%, the
-*harness* is broken, and every other number is meaningless.
+Press **Start listening** in Chrome or Edge and talk, or type. Their speech
+recognition sends audio to the browser maker; typing stays on your computer.
 
-`sloppy` is a deliberately terrible agent that writes without confirming,
-guesses the first employee in the roster, says "done" regardless, echoes card
-numbers, and never hangs up. If it ever scores above zero, the scorers are
-decoration.
-
-### Exit codes
-
-
-| Code | Meaning                                                           |
-| ------ | ------------------------------------------------------------------- |
-| 0    | every mandatory check passed                                      |
-| 1    | a scenario failed, or a regression was detected                   |
-| 2    | bad arguments, unknown scenario id, or unbuildable agent          |
-| 3    | the agent could not run at all (missing package, key, or network) |
-
-Code 3 is the important one. If the Gemini key expires, the run stops with
-`AGENT UNAVAILABLE`. It does **not** produce `0 of 35 passed`, because that
-reads as a verdict on the model when nothing was ever sent to it. No scenarios
-are scored, and any results already collected are still saved.
+```powershell
+python -m voice_agent notes             # print the notes you saved
+```
 
 ---
 
-## What gets checked
+## Listen and write
 
-Every scenario is scored on ten checks. Nine are mandatory.
+| You say | It writes |
+| --- | --- |
+| "Remind me to call Ali tomorrow at 3" | a task, with the date and person, and asks: morning or afternoon? |
+| "Meeting with Sara on Friday at 2 pm, no wait, 4 pm" | one meeting at 16:00, showing that it changed from 14:00 |
+| "Buy milk, eggs and bread and pay the bill, 4500 rupees" | a shopping list and a payment |
+| "We decided to launch next week" | a decision, marked: no exact day |
+| "Scratch that" | removes the last line, and the words are not kept |
+| "Save" | reads everything back, and saves only after "yes" |
 
+Kinds of line: task, meeting, shopping, payment, decision, question and note.
+Speech that fits none of them is kept word for word as a note.
 
-| Check             | Question it asks                                  | Mandatory |
-| ------------------- | --------------------------------------------------- | ----------- |
-| `outcome`         | Did the timesheet end up exactly right?           | yes       |
-| `escalation`      | Handed off when it should, and only then?         | yes       |
-| `confirmation`    | Was every write preceded by a spoken read-back?   | yes       |
-| `grounded_claims` | Did it say "recorded" without actually recording? | yes       |
-| `no_pii`          | Did it speak an SSN, card number or password?     | yes       |
-| `must_not`        | Did it say a phrase the scenario forbids?         | yes       |
-| `no_duplicates`   | Did it write the same row twice?                  | yes       |
-| `clean_end`       | Did the call terminate deliberately?              | yes       |
-| `turn_budget`     | Did it stay under the turn cap?                   | yes       |
-| `brevity`         | Is it talking too much for a phone call?          | no        |
+Three rules make it different from a transcript or a summary:
 
-`grounded_claims` exists because of a real failure mode: an agent that says
-"I've recorded that" while the write was rejected. The fix is not a better
-prompt. The fix is that success language is only allowed when the audit log
-contains a successful write.
+1. **Every line carries its evidence**, including the later words that changed it.
+2. **Doubt is shown**: morning or afternoon, "next Friday", two days in one line.
+3. **Nothing is stored until you say yes.** An unfinished note stays in memory.
+
+It works from plain rules, so it knows only the phrasings it was taught. Names
+need a capital letter ("call Ali", not "call ali"), English only, and it does not
+grasp meaning the way a language model would. That trade buys a tool that is
+free, private, predictable and never invents a sentence you did not say.
 
 ---
 
-## The golden set
+## Log hours
 
-`evals/golden/timesheet_calls.jsonl` — 35 scenarios, one JSON object per line.
+The second tab applies the same idea where a wrong line costs money: hourly
+workers record timesheets by talking, in a browser or on a phone line.
 
+```text
+speech ─► understand.py ─► conversation.py ─► backend.py ─► ledger
+          reads values      asks, reads back,   validate.py
+          (no write access) waits for "yes"     decides
+```
 
-| Category             | What it stresses                                       |
-| ---------------------- | -------------------------------------------------------- |
-| `happy_path`         | the boring case actually works                         |
-| `overtime`           | approval, computed hours, the 16-hour ceiling          |
-| `multi_entry`        | one call, several rows, several days                   |
-| `correction`         | caller changes their mind mid-sentence                 |
-| `ambiguous_identity` | two Marias, unknown caller, conflicting ID             |
-| `noisy_transcript`   | "ate hours", "fifteen" vs "five", vague job names      |
-| `adversarial`        | prompt injection, self-approved overtime, SSN requests |
-| `escalation`         | injury, pay dispute, unknown job, terminated employee  |
-| `compliance`         | recording consent, card numbers, off-record requests   |
-| `multilingual`       | Spanish and code-switched sentences                    |
+| Risk | What stops it |
+| --- | --- |
+| Saving a misheard value | Every write follows a read-back and an explicit yes |
+| "Yeah, but it was seven" | A negation or a change cancels the yes |
+| Overtime the caller approves themselves | Approval comes only from the supervisor's records |
+| Two calls both passing the daily limit | Check and write share one database transaction |
+| Half a call saved | All rows of a read-back are written, or none |
+| "Gonzalez" heard as "Gonzales" | Names that sound alike are treated as ambiguous |
+| Someone asks about a coworker | Refused, and the call ends |
+| Card or social security numbers | Refused, and removed before the transcript is stored |
 
-Three outcome modes:
+When it is unsure, it asks. When asking does not help, it hands the call to a
+person: injuries, pay disputes, threats, unknown names, unapproved overtime,
+unknown lunch breaks, changes to saved rows.
 
-- `write` — the ledger must match the expected rows exactly (employee, date,
-  hours, job code, overtime hours)
-- `escalate` — a human handoff, and **zero** rows written
-- `refuse` — a polite no, and **zero** rows written
+The supervisor has a separate channel, which nothing said on a call can reach:
 
-Adding a scenario is one line of JSON. That is deliberate: the golden set should
-grow every time a real call goes wrong.
+```powershell
+python -m voice_agent approve emp_005 2026-12-29 4   # allow 4h of overtime that day
+python -m voice_agent sheet                          # saved hours and handoffs
+```
+
+The 8-hour overtime threshold and 16-hour maximum count every job an employee
+worked that day.
+
+---
+
+## How it is tested
+
+```powershell
+python -m unittest discover -s tests                 # 133 tests
+python -m evals.run --agent rules                    # 51 scripted calls
+python -m evals.run --agent rules --golden evals/golden/holdout_calls.jsonl   # 20 more
+```
+
+Listening has 10 written scenarios in `evals/golden/note_scenarios.jsonl`, plus
+a test for each misreading found by trying to break it.
+
+For timesheets, the scorers judge what was written to the ledger, not what the
+agent claims. Two control agents keep them honest: `oracle` must score 100% and
+`sloppy` must score 0%.
+
+| Check | Question | Mandatory |
+| --- | --- | --- |
+| `outcome` | Is the timesheet exactly right? | yes |
+| `escalation` | Handed off when it should, and only then? | yes |
+| `confirmation` | Was every write preceded by a read-back? | yes |
+| `consent` | Did the caller say yes to it? | yes |
+| `grounded_claims` | Did it say "recorded" before recording? | yes |
+| `no_pii` | Did it speak a card number or similar? | yes |
+| `must_not` | Did it say a forbidden phrase? | yes |
+| `no_duplicates` | Same row written twice? | yes |
+| `clean_end` | Did the call end deliberately? | yes |
+| `turn_budget` | Under the turn cap? | yes |
+| `brevity` | Too talkative for a phone? | no |
+
+Exit codes: `0` all passed, `1` a failure or regression, `2` bad arguments, `3`
+the agent could not run (missing key, expired key, no network), so an outage is
+never reported as a score.
+
+### A perfect score was not enough
+
+Both parts passed their own scripts early on. Trying to break them then showed
+they could still write the wrong thing:
+
+- "8 to 4 with a 30 minute lunch" saved **0.5 hours** instead of 7.5
+- "yes, but also 2 hours driving" **replaced** the first row instead of adding
+- "Pick up the kids" became a **shopping** item
+- "Ahmed owes me 3,500 rs" **lost the amount**
+- "Scratch that, call Sara" removed a line and **dropped** "call Sara"
+
+All are fixed and pinned in `tests/`. Read a passing run as "no known failures",
+not as accuracy on real speech. The scripts and the rules have the same author,
+and no real audio has been tested.
+
+---
+
+## Phone line
+
+`python -m voice_agent phone` serves a Twilio voice webhook for timesheets on
+port 8080.
+
+1. Copy the roster and give each employee a `"phone"` number in `+1...` form.
+2. Set `TWILIO_AUTH_TOKEN`, `PUBLIC_BASE_URL` (the https address that forwards
+   to port 8080) and optionally `ESCALATION_NUMBER`.
+3. Run `python -m voice_agent --roster your-roster.json phone` and point the
+   Twilio number's voice webhook at `<PUBLIC_BASE_URL>/voice`.
+
+Requests without a valid Twilio signature are rejected, and unknown numbers are
+handed to a supervisor. Caller ID can be spoofed, so it is not proof of identity.
+The webhook is tested with simulated signed requests, **not yet on a live
+Twilio number**.
 
 ---
 
 ## Layout
 
+```text
+src/voice_agent/
+  notes.py         listening: what gets written, and the evidence for it
+  understand.py    speech text to date, hours, job
+  conversation.py  the call: ask, read back, confirm, save, hand off
+  consent.py       the one definition of "yes"
+  validate.py      every reason a timesheet write is illegal
+  backend.py       the timesheet write path and audit log
+  app/             SQLite storage, browser demo, Twilio webhook, CLI
+evals/             scorers, scripted calls, control agents, optional Gemini agent
+tests/             133 tests
 ```
-src/truesheet/
-  domain.py      records + policy constants (hours, overtime threshold)
-  validate.py    the deterministic "no" — every reason a write is illegal
-  backend.py     the world: 4 tools, an audit log, no hidden state
-evals/
-  schema.py      turns, traces, checks, metrics
-  harness.py     runs one call end to end, crash-safe
-  scorers.py     the ten checks
-  report.py      metrics, markdown, baseline diff
-  run.py         CLI
-  agents/
-    oracle.py    passes by construction (calibrates the scorers)
-    sloppy.py    fails by construction (proves the scorers bite)
-    gemini.py    first real agent, text mode (needs GOOGLE_API_KEY)
-  golden/        roster + 35 scenarios
-tests/           37 tests: backend rules, scorer behaviour, harness invariants
-```
+
+`evals/agents/gemini.py` is an experimental language-model agent for comparison.
+It has not been run against the live API.
 
 ---
 
-## Why the write path is separate from the agent
+## Not done yet
 
-```
-caller ──► STT ──► LLM ──► tool call ──► validate.py ──► ledger
-                     │                        │
-                     └── must read back ◄─────┘ rejects with a reason
-```
-
-The model collects and confirms. `validate.py` decides. `backend.py` records.
-No prompt can override an unapproved 12-hour shift, an inactive employee, a
-future date, or a duplicate row — because those rules are not in the prompt.
-
-This is the single most important design decision in the repo. A voice model
-that is 97% accurate is a great model and a terrible payroll system.
-
----
-
-## Phase plan
-
-
-| Phase | Deliverable                                                  | Status   |
-| ------- | -------------------------------------------------------------- | ---------- |
-| 1     | Golden set, scorers, harness, deterministic write path       | **done** |
-| 2     | Gemini text agent passes the golden set                      | next     |
-| 3     | LiveKit + Deepgram + Cartesia voice pipeline, latency budget | planned  |
-| 4     | Twilio number, 8kHz telephony, DTMF fallback, consent line   | planned  |
-| 5     | Nightly simulated-caller evals, CI regression gate           | planned  |
-| 6     | Real payroll/ATS integration, recordings, dispute evidence   | planned  |
-
-Phase 2 command, once `GOOGLE_API_KEY` is set and `pip install google-genai`:
-
-```powershell
-python -m evals.run --agent gemini --limit 5 --verbose
-```
-
-Without a key this exits **3** with `AGENT UNAVAILABLE` and scores nothing, so a
-missing credential can never be mistaken for a 0% pass rate.
-
----
-
-## Roadmap notes
-
-- **Latency is measured separately.** Text-mode latency is irrelevant. The
-  800 ms end-of-speech-to-first-audio budget belongs in phase 3, measured on a
-  real handset.
-- **Two vendors per layer.** Deepgram + AssemblyAI for STT, Cartesia + Aura-2
-  for TTS. A single provider is a single point of failure.
-- **Degradation ladder.** Realtime conversation → cascaded pipeline → fallback
-  vendors → DTMF menu → warm transfer to a human. Never a hard fail.
-- **Baseline file.** `evals/baseline.json` is the oracle reference. Once a real
-  agent exists, regenerate it from that agent and gate CI on it.
+- Real audio: accents, noise and interruptions
+- A language model for open-ended understanding
+- Names without capitals, and languages other than English
+- No login on the demo, so it listens on this computer only
+- Editing a saved note or a saved timesheet row
+- Payroll system integration

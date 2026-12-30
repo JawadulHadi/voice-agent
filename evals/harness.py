@@ -11,8 +11,8 @@ import time
 import traceback
 from typing import Iterable
 
-from truesheet.backend import TimesheetBackend
-from truesheet.domain import Scenario
+from voice_agent.backend import TimesheetBackend
+from voice_agent.domain import Scenario
 
 from .agents.base import AgentUnderTest, AgentUnavailable
 from .callers import ScriptedCaller
@@ -22,7 +22,12 @@ from .scorers import score_scenario
 
 
 def run_scenario(scenario: Scenario, agent: AgentUnderTest, roster: Roster) -> ScenarioResult:
-    backend = TimesheetBackend(roster.employees, roster.jobs, today=scenario.today)
+    backend = TimesheetBackend(
+        roster.employees,
+        roster.jobs,
+        today=scenario.today,
+        overtime_approvals=scenario.overtime_approvals,
+    )
     trace = CallTrace(scenario_id=scenario.id, agent_name=agent.name)
     caller = ScriptedCaller(scenario.caller_turns)
 

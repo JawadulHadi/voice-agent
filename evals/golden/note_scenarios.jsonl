@@ -1,0 +1,10 @@
+{"id": "N01", "title": "A reminder with a person and a time", "today": "2026-12-30", "said": ["Remind me to call Ali tomorrow at 3 pm."], "items": [{"kind": "task", "date": "2026-12-31", "time": "15:00", "people": ["Ali"]}]}
+{"id": "N02", "title": "Morning or afternoon is not guessed", "today": "2026-12-30", "said": ["I have a meeting with Sara on Friday at 3."], "items": [{"kind": "meeting", "date": "2027-01-01", "time": "3:00", "people": ["Sara"], "unsure": true}]}
+{"id": "N03", "title": "A shopping list", "today": "2026-12-30", "said": ["I need to buy milk, eggs and bread."], "items": [{"kind": "shopping", "shopping": ["milk", "eggs", "bread"]}]}
+{"id": "N04", "title": "Money owed", "today": "2026-12-30", "said": ["Pay the electricity bill, 4500 rupees, on Monday."], "items": [{"kind": "payment", "date": "2027-01-04", "amount": "4500 PKR"}]}
+{"id": "N05", "title": "Several things in one breath", "today": "2026-12-30", "said": ["I need to email the report to Omar and also buy printer paper and we decided to launch next week"], "items": [{"kind": "task", "people": ["Omar"]}, {"kind": "shopping", "shopping": ["printer paper"]}, {"kind": "decision", "unsure": true}]}
+{"id": "N06", "title": "A correction replaces the time", "today": "2026-12-30", "said": ["Meeting with Bilal tomorrow at 2 pm, no wait, 4 pm."], "items": [{"kind": "meeting", "date": "2026-12-31", "time": "16:00", "people": ["Bilal"]}]}
+{"id": "N07", "title": "Taking something back", "today": "2026-12-30", "said": ["Remind me to water the plants.", "Scratch that."], "items": []}
+{"id": "N08", "title": "A question stays a question", "today": "2026-12-30", "said": ["When is the project deadline?"], "items": [{"kind": "question"}]}
+{"id": "N09", "title": "Anything else is kept word for word", "today": "2026-12-30", "said": ["The new office has a really nice view."], "items": [{"kind": "note"}]}
+{"id": "N10", "title": "Answering what was unclear", "today": "2026-12-30", "said": ["Dentist appointment on January 5th at 10.", "In the morning."], "items": [{"kind": "meeting", "date": "2027-01-05", "time": "10:00"}]}

@@ -62,6 +62,14 @@ class SloppyTests(unittest.TestCase):
 
 
 class HarnessTests(unittest.TestCase):
+    def test_overtime_write_depends_on_the_system_approval(self) -> None:
+        scenario = load_scenario("S06")
+        self.assertTrue(run_scenario(scenario, OracleAgent(), load_roster()).passed)
+        scenario.overtime_approvals = []
+        result = run_scenario(scenario, OracleAgent(), load_roster())
+        self.assertFalse(result.check("outcome").passed)
+        self.assertTrue(result.escalated)
+
     def test_trace_captures_turns_and_events(self) -> None:
         roster = load_roster()
         roster_result = run_scenario(load_scenario("S01"), OracleAgent(), roster)
