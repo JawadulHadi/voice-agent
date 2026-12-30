@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Agent</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Voice Agent</h1>
+    <p class="sub">It listens, writes down what it understood, and shows you the words each line came from.</p>
+  </header>
+
+  <main class="panel">
+    <section aria-label="What was heard">
+      <h2>What I heard</h2>
+      <div id="heard" class="log" role="log" aria-live="polite"></div>
+      <p id="interim" class="interim"></p>
+      <form id="note-form">
+        <input id="note-text" aria-label="Type what you would say" placeholder="Or type it here" autocomplete="off" maxlength="1000">
+        <button>Add</button>
+        <button type="button" id="note-mic" class="quiet">Start listening</button>
+      </form>
+      <p class="hint" id="note-hint">In Chrome and Edge, speech recognition sends your audio to the browser maker. Typing stays on this computer.</p>
+      <h2 class="spaced">Try saying</h2>
+      <ul class="hint">
+        <li>“Remind me to call Ali tomorrow at 3”, then “in the afternoon”</li>
+        <li>“Meeting with Sara on Friday at 2 pm, no wait, 4 pm”</li>
+        <li>“I need to buy milk, eggs and bread and pay the rent on Monday”</li>
+        <li>“Scratch that”, “read it back”, “save”</li>
+      </ul>
+    </section>
+
+    <section aria-label="What was understood">
+      <h2>What I understood <span class="hint" id="count"></span></h2>
+      <div id="agent" class="agent" role="status"></div>
+      <div class="row" id="confirm" hidden>
+        <button id="yes">Yes, save it</button>
+        <button id="no" class="quiet">No, not yet</button>
+      </div>
+      <div id="items"></div>
+      <div class="row">
+        <button id="save" disabled>Save</button>
+        <button id="copy" class="quiet" disabled>Copy</button>
+        <button id="download" class="quiet" disabled>Download</button>
+        <button id="new" class="quiet">New note</button>
+      </div>
+      <h2 class="spaced">Saved notes</h2>
+      <div id="saved"></div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
