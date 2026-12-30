@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Tests
+        run: python -m unittest -v
+
+      - name: Starts from a fresh clone
+        run: python run.py --help
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: The page script parses
+        run: node --check src/voice_agent/web/static/app.js
+
+      - name: Installs and includes the page files
+        run: |
+          python -m pip install .
+          cd "$RUNNER_TEMP"
+          voice-agent --version
+          python -c "from voice_agent.web.server import PAGES, STATIC; assert all((STATIC / n).is_file() for n, _ in PAGES.values())"

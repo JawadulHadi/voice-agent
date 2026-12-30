@@ -8,18 +8,15 @@ dist/
 venv/
 .pytest_cache/
 
-# Local eval output
-evals/reports/*.json
-evals/reports/*.md
-!evals/reports/.gitkeep
-
-# Local timesheet database
+# Saved notes
 *.db
 
 # Secrets
 .env
 .env.*
-!.env.example
+
+# Local output from earlier versions
+evals/
 
 # OS
 .DS_Store

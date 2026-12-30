@@ -1,190 +1,124 @@
 # Voice Agent
 
-It listens, writes down what it understood, and **shows you the words each line
-came from**. Anything unclear is marked and asked about, not guessed.
+**Say what is on your mind. It writes down what it understood, and shows you the
+words each line came from.**
 
-![What was heard on the left, with the words behind each line highlighted; what was understood on the right](docs/demo.png)
+Tasks, meetings, shopping lists, payments and decisions, taken from ordinary
+speech. Anything unclear is marked and asked about, not guessed.
 
-Pure Python standard library. No API keys, no model bill, no dependencies.
+![What was heard on the left with the words behind each line highlighted, what was understood on the right](docs/images/demo.png)
 
----
+Runs on your computer. Python standard library only: no API key, no account, no
+monthly bill.
 
-## Try it
+## Run it
 
-Python 3.10 or newer.
+You need [Python 3.10 or newer](https://www.python.org/downloads/). For the
+microphone, use Chrome or Edge.
 
-```powershell
-$env:PYTHONPATH = "src"                 # bash: export PYTHONPATH=src
-python -m voice_agent demo              # open http://localhost:8000
-```
+| You are on | Do this |
+| --- | --- |
+| Windows, no terminal | Double-click **`start.bat`** |
+| Any system, terminal | `python run.py` (on macOS or Linux: `python3 run.py`) |
+| VS Code | Press **F5** |
 
-Press **Start listening** in Chrome or Edge and talk, or type. Their speech
-recognition sends audio to the browser maker; typing stays on your computer.
+The app opens in your browser at <http://localhost:8000>. Nothing needs to be
+installed or configured. Press `Ctrl+C` in the terminal to stop it.
 
-```powershell
-python -m voice_agent notes             # print the notes you saved
-```
+Stuck? See [Getting started](docs/getting-started.md#troubleshooting).
 
----
+## Your first note
 
-## Listen and write
+1. Press **Start listening** and allow the microphone, or type in the box.
+2. Say: *"Remind me to call Ali tomorrow at 3."*
+3. It asks whether you mean morning or afternoon. Say: *"In the afternoon."*
+4. Say: *"Meeting with Sara on Friday at 2 pm, no wait, 4 pm."*
+5. Say: *"Save."* It reads everything back.
+6. Say: *"Yes."* The note appears under **Saved notes**.
+
+## What it does
 
 | You say | It writes |
 | --- | --- |
-| "Remind me to call Ali tomorrow at 3" | a task, with the date and person, and asks: morning or afternoon? |
-| "Meeting with Sara on Friday at 2 pm, no wait, 4 pm" | one meeting at 16:00, showing that it changed from 14:00 |
-| "Buy milk, eggs and bread and pay the bill, 4500 rupees" | a shopping list and a payment |
-| "We decided to launch next week" | a decision, marked: no exact day |
-| "Scratch that" | removes the last line, and the words are not kept |
-| "Save" | reads everything back, and saves only after "yes" |
-
-Kinds of line: task, meeting, shopping, payment, decision, question and note.
-Speech that fits none of them is kept word for word as a note.
+| "Remind me to call Ali tomorrow at 3" | A task with a date and a person, and asks: morning or afternoon? |
+| "Meeting with Sara on Friday at 2 pm, no wait, 4 pm" | One meeting at 16:00, showing it changed from 14:00 |
+| "Buy milk, eggs and bread and pay the bill, 4500 rupees" | A shopping list and a payment |
+| "We decided to launch next week" | A decision, marked: no exact day |
+| "Scratch that" | Removes the last line; the words are not kept |
+| "Save" | Reads everything back, and saves only after "yes" |
 
 Three rules make it different from a transcript or a summary:
 
-1. **Every line carries its evidence**, including the later words that changed it.
-2. **Doubt is shown**: morning or afternoon, "next Friday", two days in one line.
-3. **Nothing is stored until you say yes.** An unfinished note stays in memory.
+1. **Every line carries its evidence**, including later words that changed it.
+2. **Doubt is shown**, not hidden.
+3. **Nothing is saved until you say yes.**
 
-It works from plain rules, so it knows only the phrasings it was taught. Names
-need a capital letter ("call Ali", not "call ali"), English only, and it does not
-grasp meaning the way a language model would. That trade buys a tool that is
-free, private, predictable and never invents a sentence you did not say.
+The full list of phrasings and commands is in the [user guide](docs/user-guide.md).
 
----
-
-## Log hours
-
-The second tab applies the same idea where a wrong line costs money: hourly
-workers record timesheets by talking, in a browser or on a phone line.
+## How it works
 
 ```text
-speech ─► understand.py ─► conversation.py ─► backend.py ─► ledger
-          reads values      asks, reads back,   validate.py
-          (no write access) waits for "yes"     decides
+speech ─► browser ─► split into thoughts ─► one line each, with quote and doubts
+                                                   │
+                     "save" ─► read back ─► "yes" ─┘─► SQLite file on your computer
 ```
 
-| Risk | What stops it |
-| --- | --- |
-| Saving a misheard value | Every write follows a read-back and an explicit yes |
-| "Yeah, but it was seven" | A negation or a change cancels the yes |
-| Overtime the caller approves themselves | Approval comes only from the supervisor's records |
-| Two calls both passing the daily limit | Check and write share one database transaction |
-| Half a call saved | All rows of a read-back are written, or none |
-| "Gonzalez" heard as "Gonzales" | Names that sound alike are treated as ambiguous |
-| Someone asks about a coworker | Refused, and the call ends |
-| Card or social security numbers | Refused, and removed before the transcript is stored |
+It uses written rules, not a language model. That makes it free, private,
+predictable and unable to invent a sentence you did not say. It also means it
+only understands the phrasings it was taught. See
+[How it works](docs/how-it-works.md).
 
-When it is unsure, it asks. When asking does not help, it hands the call to a
-person: injuries, pay disputes, threats, unknown names, unapproved overtime,
-unknown lunch breaks, changes to saved rows.
+## Privacy
 
-The supervisor has a separate channel, which nothing said on a call can reach:
+- Notes are stored in `voice_agent.db` on your computer, and only after "yes".
+- The server accepts connections from your computer only.
+- **The microphone is the exception:** Chrome and Edge send audio to their maker
+  to turn it into text. Typing never leaves your computer.
 
-```powershell
-python -m voice_agent approve emp_005 2026-12-29 4   # allow 4h of overtime that day
-python -m voice_agent sheet                          # saved hours and handoffs
-```
+Details: [Privacy](docs/privacy.md).
 
-The 8-hour overtime threshold and 16-hour maximum count every job an employee
-worked that day.
-
----
-
-## How it is tested
-
-```powershell
-python -m unittest discover -s tests                 # 133 tests
-python -m evals.run --agent rules                    # 51 scripted calls
-python -m evals.run --agent rules --golden evals/golden/holdout_calls.jsonl   # 20 more
-```
-
-Listening has 10 written scenarios in `evals/golden/note_scenarios.jsonl`, plus
-a test for each misreading found by trying to break it.
-
-For timesheets, the scorers judge what was written to the ledger, not what the
-agent claims. Two control agents keep them honest: `oracle` must score 100% and
-`sloppy` must score 0%.
-
-| Check | Question | Mandatory |
-| --- | --- | --- |
-| `outcome` | Is the timesheet exactly right? | yes |
-| `escalation` | Handed off when it should, and only then? | yes |
-| `confirmation` | Was every write preceded by a read-back? | yes |
-| `consent` | Did the caller say yes to it? | yes |
-| `grounded_claims` | Did it say "recorded" before recording? | yes |
-| `no_pii` | Did it speak a card number or similar? | yes |
-| `must_not` | Did it say a forbidden phrase? | yes |
-| `no_duplicates` | Same row written twice? | yes |
-| `clean_end` | Did the call end deliberately? | yes |
-| `turn_budget` | Under the turn cap? | yes |
-| `brevity` | Too talkative for a phone? | no |
-
-Exit codes: `0` all passed, `1` a failure or regression, `2` bad arguments, `3`
-the agent could not run (missing key, expired key, no network), so an outage is
-never reported as a score.
-
-### A perfect score was not enough
-
-Both parts passed their own scripts early on. Trying to break them then showed
-they could still write the wrong thing:
-
-- "8 to 4 with a 30 minute lunch" saved **0.5 hours** instead of 7.5
-- "yes, but also 2 hours driving" **replaced** the first row instead of adding
-- "Pick up the kids" became a **shopping** item
-- "Ahmed owes me 3,500 rs" **lost the amount**
-- "Scratch that, call Sara" removed a line and **dropped** "call Sara"
-
-All are fixed and pinned in `tests/`. Read a passing run as "no known failures",
-not as accuracy on real speech. The scripts and the rules have the same author,
-and no real audio has been tested.
-
----
-
-## Phone line
-
-`python -m voice_agent phone` serves a Twilio voice webhook for timesheets on
-port 8080.
-
-1. Copy the roster and give each employee a `"phone"` number in `+1...` form.
-2. Set `TWILIO_AUTH_TOKEN`, `PUBLIC_BASE_URL` (the https address that forwards
-   to port 8080) and optionally `ESCALATION_NUMBER`.
-3. Run `python -m voice_agent --roster your-roster.json phone` and point the
-   Twilio number's voice webhook at `<PUBLIC_BASE_URL>/voice`.
-
-Requests without a valid Twilio signature are rejected, and unknown numbers are
-handed to a supervisor. Caller ID can be spoofed, so it is not proof of identity.
-The webhook is tested with simulated signed requests, **not yet on a live
-Twilio number**.
-
----
-
-## Layout
+## Project layout
 
 ```text
+run.py, start.bat     start the app
 src/voice_agent/
-  notes.py         listening: what gets written, and the evidence for it
-  understand.py    speech text to date, hours, job
-  conversation.py  the call: ask, read back, confirm, save, hand off
-  consent.py       the one definition of "yes"
-  validate.py      every reason a timesheet write is illegal
-  backend.py       the timesheet write path and audit log
-  app/             SQLite storage, browser demo, Twilio webhook, CLI
-evals/             scorers, scripted calls, control agents, optional Gemini agent
-tests/             133 tests
+  listening/          speech text to written lines
+  web/                local server, storage and the page
+  cli.py              command line
+tests/                the test suite and example conversations
+docs/                 documentation and wiki pages
 ```
 
-`evals/agents/gemini.py` is an experimental language-model agent for comparison.
-It has not been run against the live API.
+## Tests
 
----
+```bash
+python -m unittest
+```
 
-## Not done yet
+## Documentation
 
-- Real audio: accents, noise and interruptions
-- A language model for open-ended understanding
-- Names without capitals, and languages other than English
-- No login on the demo, so it listens on this computer only
-- Editing a saved note or a saved timesheet row
-- Payroll system integration
+| Page | For |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Running it, options, troubleshooting |
+| [User guide](docs/user-guide.md) | What you can say |
+| [How it works](docs/how-it-works.md) | Design and code structure |
+| [HTTP API](docs/api.md) | The local endpoints ([OpenAPI](docs/openapi.yaml)) |
+| [Development](docs/development.md) | Tests, adding a phrasing, releases |
+| [Guidelines](docs/guidelines.md) | Product, code and writing standards |
+| [Privacy](docs/privacy.md) | What is stored and what is sent |
+| [Roadmap](docs/roadmap.md) | What is missing |
+| [Contributing](CONTRIBUTING.md) | How to propose a change |
+| [Security](SECURITY.md) | Reporting a problem safely |
+| [Changelog](CHANGELOG.md) | What changed |
+
+## Limits
+
+- Not yet tested with a real microphone across accents and noisy rooms
+- English only
+- Names are picked up only when written with a capital letter
+- No editing of a saved note
+- No login, so it is for one person on one computer
+
+## License
+
+[MIT](LICENSE)

@@ -1,35 +1,22 @@
-"""The one definition of "the caller said yes".
-
-The agent uses it to decide whether it may write, and the scorers use it to
-check that it did not write without it.
-"""
+"""What counts as "yes, save it"."""
 
 from __future__ import annotations
 
 import re
 
-_AFFIRM_RE = re.compile(
-    r"\b(yes|yeah|yep|yup|correct|right|sure|ok|okay|si|sí|correcto|claro|"
-    r"absolutely|exactly|perfect|that's it|thats it)\b",
-    re.IGNORECASE,
+_YES = (
+    r"(?:yes|yeah|yep|yup|correct|right|sure|ok|okay|absolutely|exactly|perfect|go ahead|"
+    r"do it|that'?s (?:it|right|correct)|si|sí|correcto|claro)"
 )
-# Anything that takes the yes back: a negation, or a change.
-_VETO_RE = re.compile(
-    r"\b(no|not|nope|wrong|incorrect|never|don't|dont|but|actually|instead|wait|"
-    r"hold on|change|make it|make that|correct it|correct that)\b",
-    re.IGNORECASE,
-)
-_NEGATION_RE = re.compile(
-    r"\b(no|not|nope|wrong|incorrect|never|don't|dont)\b", re.IGNORECASE
-)
+_AFTER_YES = r"(?:please|thanks|thank you|save(?: it| that| this)?)"
+# The whole utterance must be a yes. "Okay, also call Bob" is something new to
+# write down, and treating it as a yes would save the note and lose the sentence.
+_AFFIRM_RE = re.compile(rf"{_YES}(?:[\s,.!]+(?:{_YES}|{_AFTER_YES}))*[\s,.!]*", re.IGNORECASE)
+_NEGATION_RE = re.compile(r"\b(no|not|nope|wrong|incorrect|never|don't|dont)\b", re.IGNORECASE)
 
 
 def looks_affirmative(text: str) -> bool:
-    """A veto anywhere wins: "yeah, but it was seven" is not a yes."""
-    cleaned = (text or "").strip()
-    if _VETO_RE.search(cleaned):
-        return False
-    return bool(_AFFIRM_RE.search(cleaned))
+    return bool(_AFFIRM_RE.fullmatch((text or "").replace("\u2019", "'").strip()))
 
 
 def looks_negative(text: str) -> bool:

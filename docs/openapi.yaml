@@ -1,0 +1,132 @@
+openapi: 3.0.3
+info:
+  title: Voice Agent local API
+  version: 0.1.0
+  description: Served on 127.0.0.1 only. No authentication.
+servers:
+  - url: http://localhost:8000
+paths:
+  /api/notes:
+    get:
+      summary: List the newest saved notes, oldest first
+      responses:
+        "200":
+          description: Saved notes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [notes]
+                properties:
+                  notes:
+                    type: array
+                    maxItems: 20
+                    items: { $ref: "#/components/schemas/SavedNote" }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      summary: Open a listening session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "201":
+          description: A new session
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Reply"
+                  - type: object
+                    required: [note_id]
+                    properties:
+                      note_id: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /api/notes/{note_id}/say:
+    post:
+      summary: Take one thing said
+      parameters:
+        - name: note_id
+          in: path
+          required: true
+          schema: { type: string, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, description: Over 2000 characters is declined, not cut }
+      responses:
+        "200":
+          description: What was understood so far
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reply" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+components:
+  responses:
+    Error:
+      description: Refused
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { type: string }
+  schemas:
+    Reply:
+      type: object
+      required: [text, ended, saved, confirming, heard, items, markdown]
+      properties:
+        text: { type: string }
+        ended: { type: boolean }
+        saved: { type: boolean }
+        confirming: { type: boolean }
+        heard: { type: array, items: { type: string } }
+        items: { type: array, items: { $ref: "#/components/schemas/Item" } }
+        markdown: { type: string }
+    Span:
+      type: object
+      required: [utterance, start, end, quote]
+      properties:
+        utterance: { type: integer }
+        start: { type: integer }
+        end: { type: integer }
+        quote: { type: string }
+    Item:
+      type: object
+      required: [kind, text, quote, utterance, start, end, people, shopping, unsure, changes, also]
+      properties:
+        kind: { type: string, enum: [task, meeting, shopping, payment, decision, question, note] }
+        text: { type: string }
+        quote: { type: string }
+        utterance: { type: integer }
+        start: { type: integer }
+        end: { type: integer }
+        date: { type: string, format: date, nullable: true }
+        time: { type: string, nullable: true, example: "16:00" }
+        amount: { type: string, nullable: true, example: "4500 PKR" }
+        contact: { type: string, nullable: true }
+        people: { type: array, items: { type: string } }
+        shopping: { type: array, items: { type: string } }
+        unsure: { type: array, items: { type: string } }
+        changes: { type: array, items: { type: string } }
+        also: { type: array, items: { $ref: "#/components/schemas/Span" } }
+    SavedNote:
+      type: object
+      required: [saved_at, markdown]
+      properties:
+        saved_at: { type: string, format: date-time }
+        markdown: { type: string }

@@ -1,3 +1,3 @@
-"""Voice Agent: listens, writes down what it understood, and records timesheets."""
+"""Voice Agent: listens, then writes down what it understood."""
 
 __version__ = "0.1.0"
