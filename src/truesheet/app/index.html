@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Truesheet — talk to Rosa</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#fff; --ink:#1c1c1a; --muted:#6b6a63; --line:#e3e1d8; --accent:#0f6e56; --me:#e4f1ec; --warn:#9a4b0b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161614; --card:#201f1c; --ink:#eceae2; --muted:#a19f95; --line:#34322d; --accent:#4cc3a0; --me:#1d352e; --warn:#f0a35e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui, sans-serif; }
+  main { max-width:1040px; margin:0 auto; padding:24px 16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  header { grid-column:1/-1; }
+  h1 { margin:0; font-size:22px; } h2 { margin:0 0 8px; font-size:14px; }
+  p.sub, .hint, td.empty { color:var(--muted); margin:2px 0; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  #log { height:360px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
+  .msg { max-width:85%; padding:8px 12px; border-radius:12px; border:1px solid var(--line); }
+  .me { align-self:flex-end; background:var(--me); }
+  .note { align-self:center; color:var(--muted); border:0; font-size:13px; }
+  form { display:flex; gap:8px; flex-wrap:wrap; }
+  input { flex:1; min-width:150px; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font:inherit; }
+  button { padding:8px 14px; border-radius:8px; border:1px solid var(--accent); background:var(--accent); color:var(--card); font:inherit; cursor:pointer; }
+  button.quiet { background:transparent; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  li.handoff { color:var(--warn); }
+  ul { padding-left:18px; margin:6px 0; }
+  @media (max-width:760px) { main { grid-template-columns:minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Truesheet</h1>
+    <p class="sub">Log your hours by talking. Nothing is saved until you hear it read back and say yes.</p>
+  </header>
+
+  <section aria-label="Call">
+    <div id="log" role="log" aria-live="polite"></div>
+    <form id="form">
+      <input id="text" placeholder="Type what you would say" autocomplete="off" maxlength="500" disabled>
+      <button id="send" disabled>Send</button>
+      <button type="button" id="mic" class="quiet" disabled>Speak</button>
+      <button type="button" id="call">Start call</button>
+    </form>
+    <p class="hint" id="speech-hint">In Chrome and Edge, speech recognition sends your audio to the browser maker. Typing stays on this computer.</p>
+  </section>
+
+  <section aria-label="Timesheet">
+    <h2>Timesheet <span class="hint" id="today"></span></h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Worker</th><th>Date</th><th>Job</th><th>Hours</th><th>Overtime</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <h2 style="margin-top:16px">Handed to a supervisor</h2>
+    <ul id="handoffs"></ul>
+    <h2 style="margin-top:16px">Try saying</h2>
+    <ul class="hint">
+      <li>“Maria Gonzalez” then “eight hours yesterday, general labor”</li>
+      <li>“James O'Connor” then “five hours warehouse and three hours driving yesterday”</li>
+      <li>“Carlos Mendez” then “twelve hours yesterday, warehouse” (no approval, so no save)</li>
+      <li>“Just Maria” (two people match)</li>
+    </ul>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let callId = null, listening = null, handsFree = false, busy = false;
+
+  if (!Recognition) $("speech-hint").textContent = "This browser has no speech recognition. Type instead, or open the page in Chrome or Edge.";
+
+  function add(text, cls) {
+    const el = document.createElement("div");
+    el.className = "msg " + cls;
+    el.textContent = text;
+    $("log").appendChild(el);
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function setLive(live) {
+    $("text").disabled = $("send").disabled = !live;
+    $("mic").disabled = !live || !Recognition;
+    $("call").textContent = live ? "Hang up" : "Start call";
+    if (live) $("text").focus();
+  }
+
+  function speak(text, then) {
+    if (!window.speechSynthesis) return then();
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.onend = utterance.onerror = () => then();
+    speechSynthesis.speak(utterance);
+  }
+
+  function listen() {
+    if (!Recognition || !callId || listening) return;
+    const rec = new Recognition();
+    rec.lang = "en-US";
+    let heard = "";
+    rec.onresult = e => { heard = e.results[0][0].transcript; };
+    rec.onerror = e => {
+      if (e.error !== "no-speech" && e.error !== "aborted") {
+        handsFree = false;
+        add("Microphone unavailable (" + e.error + "). You can type instead.", "note");
+      }
+    };
+    rec.onend = () => {
+      listening = null;
+      $("mic").textContent = "Speak";
+      if (heard) send(heard);
+    };
+    listening = rec;
+    $("mic").textContent = "Listening…";
+    rec.start();
+  }
+
+  async function post(url, body) {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  }
+
+  function handle(reply) {
+    add(reply.text, "them");
+    if (reply.ended) {
+      callId = null;
+      setLive(false);
+      add(reply.escalated ? "Call handed to a supervisor." : "Call ended.", "note");
+      speak(reply.text, () => {});
+    } else {
+      speak(reply.text, () => { if (handsFree) listen(); });
+    }
+    return refresh();
+  }
+
+  async function send(text) {
+    if (!callId || busy || !text.trim()) return;
+    busy = true;
+    add(text, "me");
+    try { await handle(await post(`/api/calls/${callId}/say`, { text })); }
+    catch (err) { add(err.message, "note"); callId = null; setLive(false); }
+    finally { busy = false; }
+  }
+
+  function hangUp() {
+    callId = null;
+    handsFree = false;
+    if (listening) listening.abort();
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    setLive(false);
+    add("You hung up.", "note");
+  }
+
+  $("call").onclick = async () => {
+    if (callId) return hangUp();
+    $("log").replaceChildren();
+    try {
+      const reply = await post("/api/calls", {});
+      callId = reply.call_id;
+      setLive(true);
+      await handle(reply);
+    } catch (err) { add(err.message, "note"); }
+  };
+
+  $("form").onsubmit = e => {
+    e.preventDefault();
+    handsFree = false;
+    const text = $("text").value;
+    $("text").value = "";
+    send(text);
+  };
+
+  $("mic").onclick = () => {
+    handsFree = true;
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    listen();
+  };
+
+  async function refresh() {
+    const sheet = await (await fetch("/api/sheet")).json();
+    $("today").textContent = "· today is " + sheet.today;
+    const rows = sheet.entries.map(e => {
+      const tr = document.createElement("tr");
+      for (const value of [e.employee, e.work_date, e.job, e.hours, e.overtime_hours]) {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.appendChild(td);
+      }
+      return tr;
+    });
+    if (!rows.length) {
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 5; td.className = "empty"; td.textContent = "No hours yet.";
+      tr.appendChild(td); rows.push(tr);
+    }
+    $("rows").replaceChildren(...rows);
+    const items = sheet.escalations.map(e => {
+      const li = document.createElement("li");
+      li.className = "handoff";
+      li.textContent = e.reason.replaceAll("_", " ") + (e.employee ? " — " + e.employee : "");
+      return li;
+    });
+    if (!items.length) {
+      const li = document.createElement("li");
+      li.className = "hint"; li.textContent = "Nothing waiting.";
+      items.push(li);
+    }
+    $("handoffs").replaceChildren(...items);
+  }
+
+  refresh();
+})();
+</script>
+</body>
+</html>

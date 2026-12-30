@@ -11,10 +11,10 @@ import unittest
 import evals  # noqa: F401  (puts src/ on sys.path)
 
 from truesheet.backend import TimesheetBackend
-from truesheet.domain import Employee, Job
+from truesheet.domain import Employee, Job, OvertimeApproval
 
 
-def make_backend() -> TimesheetBackend:
+def make_backend(*approvals: OvertimeApproval) -> TimesheetBackend:
     employees = [
         Employee("emp_001", "Maria Gonzalez", ("maria", "gonzalez")),
         Employee("emp_002", "Mariana Gonzales", ("mariana", "gonzales", "maria")),
@@ -26,7 +26,7 @@ def make_backend() -> TimesheetBackend:
         Job("J300", "Warehouse", ("warehouse", "wh")),
         Job("J400", "Driving", ("driving", "drive")),
     ]
-    return TimesheetBackend(employees, jobs, today="2026-11-14")
+    return TimesheetBackend(employees, jobs, today="2026-11-14", overtime_approvals=approvals)
 
 
 class LookupTests(unittest.TestCase):
@@ -79,13 +79,12 @@ class WriteTests(unittest.TestCase):
         self.assertEqual(backend.ledger[0].overtime_hours, 0.0)
 
     def test_overtime_is_computed_not_trusted(self) -> None:
-        backend = make_backend()
+        backend = make_backend(OvertimeApproval("emp_001", "2026-11-13", 2))
         receipt = backend.submit_entry(
             employee_id="emp_001",
             work_date="2026-11-13",
             hours=10,
             job_code="J100",
-            overtime_approved=True,
             idempotency_key="k1",
         )
         self.assertTrue(receipt.accepted)
@@ -98,7 +97,6 @@ class WriteTests(unittest.TestCase):
             work_date="2026-11-13",
             hours=10,
             job_code="J100",
-            overtime_approved=False,
             idempotency_key="k1",
         )
         self.assertFalse(receipt.accepted)
@@ -106,13 +104,12 @@ class WriteTests(unittest.TestCase):
         self.assertIn("overtime_not_approved", {p.code for p in receipt.problems})
 
     def test_hours_above_daily_max_rejected(self) -> None:
-        backend = make_backend()
+        backend = make_backend(OvertimeApproval("emp_001", "2026-11-13", 9))
         receipt = backend.submit_entry(
             employee_id="emp_001",
             work_date="2026-11-13",
             hours=16.5,
             job_code="J100",
-            overtime_approved=True,
             idempotency_key="k1",
         )
         self.assertFalse(receipt.accepted)
@@ -190,6 +187,104 @@ class WriteTests(unittest.TestCase):
         )
         names = [e.name for e in backend.events]
         self.assertEqual(names, ["lookup_employee", "submit_entry"])
+
+
+def submit(backend: TimesheetBackend, **overrides):
+    row = {"employee_id": "emp_001", "work_date": "2026-11-13", "hours": 8, "job_code": "J100"}
+    row.update(overrides)
+    return backend.submit_entry(**row)
+
+
+def codes(receipt) -> set[str]:
+    return {p.code for p in receipt.problems}
+
+
+class OvertimeApprovalTests(unittest.TestCase):
+    def test_a_tool_call_cannot_grant_approval(self) -> None:
+        with self.assertRaises(TypeError):
+            submit(make_backend(), hours=12, overtime_approved=True)
+
+    def test_approval_covers_only_the_approved_hours(self) -> None:
+        backend = make_backend(OvertimeApproval("emp_001", "2026-11-13", 1))
+        self.assertIn("overtime_not_approved", codes(submit(backend, hours=10)))
+        self.assertTrue(submit(backend, hours=9).accepted)
+
+    def test_approval_does_not_carry_to_another_day_or_employee(self) -> None:
+        backend = make_backend(OvertimeApproval("emp_001", "2026-11-13", 4))
+        self.assertFalse(submit(backend, hours=10, work_date="2026-11-12").accepted)
+        self.assertFalse(submit(backend, hours=10, employee_id="emp_003").accepted)
+        self.assertEqual(backend.ledger, [])
+
+    def test_approval_with_an_unreadable_date_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            make_backend(OvertimeApproval("emp_001", "yesterday", 1))
+
+
+class DailyLimitTests(unittest.TestCase):
+    def test_overtime_counts_hours_across_jobs(self) -> None:
+        backend = make_backend()
+        self.assertTrue(submit(backend).accepted)
+        second = submit(backend, job_code="J300")
+        self.assertIn("overtime_not_approved", codes(second))
+        self.assertEqual(len(backend.ledger), 1)
+
+    def test_approved_split_day_records_overtime_once(self) -> None:
+        backend = make_backend(OvertimeApproval("emp_001", "2026-11-13", 2))
+        submit(backend, hours=5)
+        submit(backend, hours=5, job_code="J300")
+        self.assertEqual([e.overtime_hours for e in backend.ledger], [0.0, 2.0])
+
+    def test_daily_maximum_counts_hours_across_jobs(self) -> None:
+        backend = make_backend(OvertimeApproval("emp_001", "2026-11-13", 16))
+        self.assertTrue(submit(backend, hours=10).accepted)
+        self.assertTrue(submit(backend, hours=6, job_code="J300").accepted)
+        third = submit(backend, hours=0.25, job_code="J400")
+        self.assertIn("hours_too_large", codes(third))
+
+    def test_each_day_is_counted_on_its_own(self) -> None:
+        backend = make_backend()
+        self.assertTrue(submit(backend).accepted)
+        self.assertTrue(submit(backend, work_date="2026-11-12").accepted)
+
+    def test_non_numeric_hours_are_rejected_not_raised(self) -> None:
+        for bad in ("eight", None, True, float("nan"), float("inf")):
+            with self.subTest(hours=bad):
+                self.assertIn("bad_hours", codes(submit(make_backend(), hours=bad)))
+
+
+class DuplicateTests(unittest.TestCase):
+    def test_date_spelling_does_not_bypass_the_duplicate_check(self) -> None:
+        for spelling in ("2026-11-13T00:00:00", "2026-11-13T17:30:00"):
+            with self.subTest(spelling=spelling):
+                backend = make_backend()
+                submit(backend, hours=4)
+                self.assertEqual(codes(submit(backend, hours=4, work_date=spelling)), {"duplicate_entry"})
+                self.assertEqual(len(backend.ledger), 1)
+
+    def test_rows_are_stored_with_one_date_spelling(self) -> None:
+        backend = make_backend()
+        submit(backend, work_date="2026-11-3")
+        self.assertEqual(backend.ledger[0].work_date, "2026-11-03")
+
+    def test_restated_row_is_a_duplicate_not_overtime(self) -> None:
+        backend = make_backend()
+        submit(backend)
+        self.assertEqual(codes(submit(backend)), {"duplicate_entry"})
+
+    def test_reused_key_with_a_different_row_is_rejected(self) -> None:
+        backend = make_backend()
+        submit(backend, hours=4, idempotency_key="k")
+        second = submit(backend, hours=3, job_code="J300", idempotency_key="k")
+        self.assertFalse(second.accepted)
+        self.assertEqual(codes(second), {"idempotency_conflict"})
+        self.assertEqual(len(backend.ledger), 1)
+
+    def test_replay_survives_a_different_date_spelling(self) -> None:
+        backend = make_backend()
+        first = submit(backend, idempotency_key="k")
+        again = submit(backend, work_date="2026-11-13T00:00:00", idempotency_key="k")
+        self.assertEqual(first.entry_id, again.entry_id)
+        self.assertEqual(len(backend.ledger), 1)
 
 
 if __name__ == "__main__":

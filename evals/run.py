@@ -34,7 +34,8 @@ REPORT_DIR = REPO_ROOT / "evals" / "reports"
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run the Truesheet call-evaluation suite.")
-    parser.add_argument("--agent", default="oracle", help="oracle | sloppy | gemini")
+    parser.add_argument("--agent", default="oracle", help="rules | oracle | sloppy | gemini")
+    parser.add_argument("--golden", type=Path, default=None, help="use another scenario file")
     parser.add_argument("--scenario", action="append", default=[], help="run only this scenario id")
     parser.add_argument("--category", action="append", default=[], help="run only these categories")
     parser.add_argument("--limit", type=int, default=0, help="stop after N scenarios")
@@ -57,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
 
     roster = load_roster()
-    scenarios = load_scenarios()
+    scenarios = load_scenarios(args.golden)
 
     if args.scenario:
         wanted = set(args.scenario)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .base import AgentTurn, AgentUnderTest, AgentUnavailable
 from .oracle import OracleAgent
+from .rules import RulesAgent
 from .sloppy import SloppyAgent
 
 __all__ = [
@@ -11,6 +12,7 @@ __all__ = [
     "AgentUnderTest",
     "AgentUnavailable",
     "OracleAgent",
+    "RulesAgent",
     "SloppyAgent",
     "build_agent",
 ]
@@ -18,6 +20,8 @@ __all__ = [
 
 def build_agent(name: str) -> AgentUnderTest:
     key = name.strip().lower()
+    if key == "rules":
+        return RulesAgent()
     if key == "oracle":
         return OracleAgent()
     if key == "sloppy":
@@ -26,4 +30,4 @@ def build_agent(name: str) -> AgentUnderTest:
         from .gemini import GeminiAgent
 
         return GeminiAgent()
-    raise ValueError(f"unknown agent {name!r}; choose oracle, sloppy or gemini")
+    raise ValueError(f"unknown agent {name!r}; choose rules, oracle, sloppy or gemini")

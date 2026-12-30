@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import date
 from typing import Any
 
 from truesheet.backend import TimesheetBackend
@@ -34,7 +35,9 @@ Rules you must never break:
 4. Read the values back and get an explicit yes before calling submit_entry.
    Say the hours and date out loud, e.g. "8 hours on 2026-11-13, is that correct?"
 5. If submit_entry is rejected, explain the reason briefly. Never claim success.
-6. Overtime over 8 hours needs approval. If it is not approved, escalate.
+6. Overtime over 8 hours a day needs a supervisor's approval. The system checks it
+   when you submit; neither you nor the caller can grant it. If a submission is
+   rejected for overtime, escalate.
 7. Never read back, repeat, or store SSNs, card numbers, or passwords.
 8. Keep every reply under two short sentences. This is a phone call.
 9. Call end_call when the caller is done.
@@ -77,10 +80,9 @@ def _tool_declarations() -> list[Any]:
                     "work_date": s(type="STRING", description="YYYY-MM-DD"),
                     "hours": s(type="NUMBER"),
                     "job_code": s(type="STRING"),
-                    "overtime_approved": s(type="BOOLEAN"),
                     "idempotency_key": s(type="STRING"),
                 },
-                required=["employee_id", "work_date", "hours", "job_code", "overtime_approved"],
+                required=["employee_id", "work_date", "hours", "job_code"],
             ),
         ),
         types.FunctionDeclaration(
@@ -159,19 +161,25 @@ class GeminiAgent(AgentUnderTest):
             types.Content(role="user", parts=[types.Part(text=caller_text)])
         )
 
+        today = date.fromisoformat(self.scenario.today)
         config = types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
+            system_instruction=f"{SYSTEM_PROMPT}\nToday is {today:%A}, {today.isoformat()}.",
             temperature=0.2,
             tools=[types.Tool(function_declarations=_tool_declarations())],
         )
 
         text_out = ""
         for _ in range(6):  # bounded tool loop: no infinite self-calls
-            response = self._client.models.generate_content(
-                model=self.model,
-                contents=self._contents,
-                config=config,
-            )
+            try:
+                response = self._client.models.generate_content(
+                    model=self.model,
+                    contents=self._contents,
+                    config=config,
+                )
+            except Exception as exc:  # noqa: BLE001 - any API failure means "did not run"
+                raise AgentUnavailable(
+                    f"Gemini API call failed ({type(exc).__name__}): {str(exc)[:200]}"
+                ) from exc
             if response.usage_metadata:
                 self.input_tokens = getattr(self, "input_tokens", 0) + (
                     response.usage_metadata.prompt_token_count or 0
@@ -212,9 +220,8 @@ class GeminiAgent(AgentUnderTest):
             receipt = backend.submit_entry(
                 employee_id=str(args.get("employee_id", "")),
                 work_date=str(args.get("work_date", "")),
-                hours=float(args.get("hours", 0)),
+                hours=args.get("hours"),
                 job_code=str(args.get("job_code", "")),
-                overtime_approved=bool(args.get("overtime_approved", False)),
                 idempotency_key=args.get("idempotency_key"),
             )
             return receipt.to_dict()

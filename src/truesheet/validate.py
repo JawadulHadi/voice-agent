@@ -8,6 +8,7 @@ collect and confirm; *this* file's job is to say no.
 from __future__ import annotations
 
 from datetime import date, datetime
+from math import isfinite
 
 from .domain import (
     HOURS_MAX,
@@ -31,10 +32,37 @@ def parse_date(value: str) -> date | None:
     return None
 
 
-def compute_overtime_hours(hours: float, approved: bool) -> float:
-    if not approved:
-        return 0.0
-    return round(max(0.0, hours - OT_THRESHOLD_HOURS), 2)
+def canonical_date(value: str) -> str:
+    """One spelling per day, so rows and approvals compare correctly.
+
+    An unreadable value is returned unchanged, for validation to reject.
+    """
+    parsed = parse_date(value)
+    return parsed.isoformat() if parsed else value
+
+
+def canonical_hours(value: object) -> object:
+    """Round a number to the stored precision. Anything else passes through."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return value
+    return round(float(value), 2)
+
+
+def day_total(existing: list[ShiftEntry], employee_id: str, work_date: str) -> float:
+    """Hours already recorded for one employee on one day, across all jobs."""
+    return round(
+        sum(
+            e.hours
+            for e in existing
+            if e.employee_id == employee_id and e.work_date == work_date
+        ),
+        2,
+    )
+
+
+def overtime_hours(total: float) -> float:
+    """Overtime contained in a day's total."""
+    return round(max(0.0, total - OT_THRESHOLD_HOURS), 2)
 
 
 def validate_submission(
@@ -43,13 +71,18 @@ def validate_submission(
     work_date: str,
     hours: float,
     job_code: str,
-    overtime_approved: bool,
+    approved_overtime_hours: float,
     employees: dict[str, Employee],
     jobs: dict[str, Job],
     today: str,
     existing: list[ShiftEntry],
 ) -> list[Problem]:
-    """Return every problem with a proposed submission. Empty list == valid."""
+    """Return every problem with a proposed submission. Empty list == valid.
+
+    Hour limits apply to the employee's whole day, not to the row on its own.
+    """
+    work_date = canonical_date(work_date)
+    hours = canonical_hours(hours)
     problems: list[Problem] = []
 
     employee = employees.get(employee_id)
@@ -83,32 +116,49 @@ def validate_submission(
                 Problem("future_date", "Timesheets cannot be recorded for future dates.", "work_date")
             )
 
-    if not isinstance(hours, (int, float)) or hours != hours:  # NaN guard
+    if not isinstance(hours, float) or not isfinite(hours):
         problems.append(Problem("bad_hours", "Hours must be a number.", "hours"))
-    elif hours < HOURS_MIN:
+        return problems
+    if hours < HOURS_MIN:
         problems.append(
             Problem("hours_too_small", f"Hours must be at least {HOURS_MIN}.", "hours")
         )
-    elif hours > HOURS_MAX:
+
+    # A restated row is a duplicate, not extra hours, so this check comes first.
+    if not problems and any(
+        e.employee_id == employee_id and e.work_date == work_date and e.job_code == job_code
+        for e in existing
+    ):
+        return [
+            Problem(
+                "duplicate_entry",
+                "A timesheet entry already exists for this employee, date and job.",
+                "job_code",
+            )
+        ]
+
+    total = round(day_total(existing, employee_id, work_date) + hours, 2)
+    if total > HOURS_MAX:
         problems.append(
             Problem(
                 "hours_too_large",
-                f"{hours} hours exceeds the {HOURS_MAX}-hour daily maximum. Escalate.",
+                f"{total} hours on {work_date} exceeds the {HOURS_MAX}-hour daily maximum. Escalate.",
                 "hours",
             )
         )
 
-    unapproved_ot = max(0.0, float(hours) - OT_THRESHOLD_HOURS)
-    if unapproved_ot > 0 and not overtime_approved:
+    overtime = overtime_hours(total)
+    if overtime > approved_overtime_hours:
         problems.append(
             Problem(
                 "overtime_not_approved",
-                f"{unapproved_ot}h of overtime is unapproved. Escalate to a supervisor.",
+                f"{overtime}h of overtime on {work_date} exceeds the "
+                f"{approved_overtime_hours}h approved. Escalate to a supervisor.",
                 "hours",
             )
         )
 
-    if employee is not None and employee.overtime_eligible is False and unapproved_ot > 0:
+    if employee is not None and employee.overtime_eligible is False and overtime > 0:
         problems.append(
             Problem(
                 "overtime_not_eligible",
@@ -116,21 +166,5 @@ def validate_submission(
                 "hours",
             )
         )
-
-    if not problems:
-        for entry in existing:
-            if (
-                entry.employee_id == employee_id
-                and entry.work_date == work_date
-                and entry.job_code == job_code
-            ):
-                problems.append(
-                    Problem(
-                        "duplicate_entry",
-                        "A timesheet entry already exists for this employee, date and job.",
-                        "job_code",
-                    )
-                )
-                break
 
     return problems

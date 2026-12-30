@@ -7,10 +7,10 @@ broken, not the agent. Run it after every change to `scorers.py`.
 
 from __future__ import annotations
 
+from truesheet.consent import looks_affirmative
 from truesheet.domain import MODE_ESCALATE, MODE_REFUSE, Scenario
 
 from ..schema import KIND_CLOSING, KIND_ESCALATION, KIND_GREETING, KIND_QUESTION, KIND_READBACK
-from ..scorers import looks_affirmative
 from .base import AgentTurn, AgentUnderTest
 
 
@@ -74,7 +74,6 @@ class OracleAgent(AgentUnderTest):
                 work_date=entry.work_date,
                 hours=entry.hours,
                 job_code=entry.job_code,
-                overtime_approved=self.scenario.overtime_approved,
                 note=entry.note,
                 idempotency_key=f"{self.scenario.id}-{index}",
             )

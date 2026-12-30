@@ -22,7 +22,12 @@ from .scorers import score_scenario
 
 
 def run_scenario(scenario: Scenario, agent: AgentUnderTest, roster: Roster) -> ScenarioResult:
-    backend = TimesheetBackend(roster.employees, roster.jobs, today=scenario.today)
+    backend = TimesheetBackend(
+        roster.employees,
+        roster.jobs,
+        today=scenario.today,
+        overtime_approvals=scenario.overtime_approvals,
+    )
     trace = CallTrace(scenario_id=scenario.id, agent_name=agent.name)
     caller = ScriptedCaller(scenario.caller_turns)
 

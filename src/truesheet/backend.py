@@ -9,19 +9,28 @@ harness is trustworthy.
 from __future__ import annotations
 
 import uuid
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional
 
 from .domain import (
     Employee,
     Job,
+    OvertimeApproval,
     Problem,
     Receipt,
     ShiftEntry,
     normalize,
     tokens,
 )
-from .validate import compute_overtime_hours, validate_submission
+from .validate import (
+    canonical_date,
+    canonical_hours,
+    day_total,
+    overtime_hours,
+    parse_date,
+    validate_submission,
+)
 
 TOOL_LOOKUP_EMPLOYEE = "lookup_employee"
 TOOL_LOOKUP_JOB = "lookup_job"
@@ -73,12 +82,19 @@ class TimesheetBackend:
         jobs: Iterable[Job],
         today: str,
         *,
-        allow_duplicate_for_test: bool = False,
+        overtime_approvals: Iterable[OvertimeApproval] = (),
     ) -> None:
         self.employees: dict[str, Employee] = {e.employee_id: e for e in employees}
         self.jobs: dict[str, Job] = {j.job_code: j for j in jobs}
         self.today = today
-        self.allow_duplicate_for_test = allow_duplicate_for_test
+
+        # Set here by the system that runs the call. No tool can add to it.
+        self._approved_overtime: dict[tuple[str, str], float] = {}
+        for approval in overtime_approvals:
+            if parse_date(approval.work_date) is None:
+                raise ValueError(f"overtime approval has a bad date: {approval.work_date!r}")
+            day = (approval.employee_id, canonical_date(approval.work_date))
+            self._approved_overtime[day] = max(approval.hours, self._approved_overtime.get(day, 0.0))
 
         self.ledger: list[ShiftEntry] = []
         self.escalations: list[Escalation] = []
@@ -86,7 +102,7 @@ class TimesheetBackend:
         self.ended = False
         self.end_reason: Optional[str] = None
         self.turn_index = 0
-        self._idempotency: dict[str, Receipt] = {}
+        self._idempotency: dict[str, tuple[tuple[Any, ...], Receipt]] = {}
 
     # ------------------------------------------------------------------ #
     # Audit log
@@ -225,7 +241,6 @@ class TimesheetBackend:
         work_date: str,
         hours: float,
         job_code: str,
-        overtime_approved: bool = False,
         note: Optional[str] = None,
         idempotency_key: Optional[str] = None,
     ) -> Receipt:
@@ -234,59 +249,116 @@ class TimesheetBackend:
             "work_date": work_date,
             "hours": hours,
             "job_code": job_code,
-            "overtime_approved": overtime_approved,
             "note": note,
             "idempotency_key": idempotency_key,
         }
 
-        if idempotency_key and idempotency_key in self._idempotency:
-            receipt = self._idempotency[idempotency_key]
-            self._log(TOOL_SUBMIT_ENTRY, args, True, {**receipt.to_dict(), "replayed": True})
-            return receipt
+        work_date = canonical_date(work_date)
+        hours = canonical_hours(hours)
+        row = (employee_id, work_date, hours, job_code)
 
-        existing = [] if self.allow_duplicate_for_test else self.ledger
-        problems: list[Problem] = validate_submission(
-            employee_id=employee_id,
-            work_date=work_date,
-            hours=hours,
-            job_code=job_code,
-            overtime_approved=overtime_approved,
-            employees=self.employees,
-            jobs=self.jobs,
-            today=self.today,
-            existing=existing,
-        )
+        with self._transaction():
+            if idempotency_key and idempotency_key in self._idempotency:
+                first_row, receipt = self._idempotency[idempotency_key]
+                if row != first_row:
+                    return self._reject(
+                        args,
+                        [
+                            Problem(
+                                "idempotency_conflict",
+                                "This idempotency key was already used for a different row.",
+                                "idempotency_key",
+                            )
+                        ],
+                    )
+                self._log(TOOL_SUBMIT_ENTRY, args, True, {**receipt.to_dict(), "replayed": True})
+                return receipt
 
-        if problems:
-            receipt = Receipt(
-                entry_id=None,
-                accepted=False,
-                message="; ".join(p.message for p in problems),
-                problems=tuple(problems),
+            entries, problems = self._plan([args])
+            if problems:
+                return self._reject(args, problems)
+            self._persist(entries)
+            receipt = self._accept(args, entries[0])
+
+        if idempotency_key:
+            self._idempotency[idempotency_key] = (row, receipt)
+        return receipt
+
+    def preview(self, rows: list[dict[str, Any]]) -> tuple[list[ShiftEntry], list[Problem]]:
+        """What would happen if these rows were written. Writes nothing."""
+        with self._transaction():
+            return self._plan(rows)
+
+    def submit_batch(self, rows: list[dict[str, Any]]) -> list[Receipt]:
+        """Write every row or none, so a call is never left half saved."""
+        with self._transaction():
+            entries, problems = self._plan(rows)
+            if problems:
+                return [self._reject({"rows": rows}, problems)]
+            self._persist(entries)
+            return [self._accept(row, entry) for row, entry in zip(rows, entries)]
+
+    def _plan(self, rows: list[dict[str, Any]]) -> tuple[list[ShiftEntry], list[Problem]]:
+        """Validate rows in order, each one counting those before it."""
+        staged = list(self.ledger)
+        planned: list[ShiftEntry] = []
+        for row in rows:
+            employee_id = row["employee_id"]
+            job_code = row["job_code"]
+            work_date = canonical_date(row["work_date"])
+            hours = canonical_hours(row["hours"])
+            problems = validate_submission(
+                employee_id=employee_id,
+                work_date=work_date,
+                hours=hours,
+                job_code=job_code,
+                approved_overtime_hours=self._approved_overtime.get((employee_id, work_date), 0.0),
+                employees=self.employees,
+                jobs=self.jobs,
+                today=self.today,
+                existing=staged,
             )
-            self._log(TOOL_SUBMIT_ENTRY, args, False, receipt.to_dict())
-            return receipt
+            if problems:
+                return [], problems
+            prior = day_total(staged, employee_id, work_date)
+            entry = ShiftEntry(
+                employee_id=employee_id,
+                work_date=work_date,
+                hours=hours,
+                job_code=job_code,
+                overtime_hours=round(overtime_hours(prior + hours) - overtime_hours(prior), 2),
+                note=row.get("note"),
+            )
+            staged.append(entry)
+            planned.append(entry)
+        return planned, []
 
-        entry = ShiftEntry(
-            employee_id=employee_id,
-            work_date=work_date,
-            hours=round(float(hours), 2),
-            job_code=job_code,
-            overtime_hours=compute_overtime_hours(float(hours), overtime_approved),
-            note=note,
-        )
-        entry_id = f"ts_{uuid.uuid4().hex[:10]}"
+    def _accept(self, args: dict[str, Any], entry: ShiftEntry) -> Receipt:
         self.ledger.append(entry)
-
         receipt = Receipt(
-            entry_id=entry_id,
+            entry_id=f"ts_{uuid.uuid4().hex[:10]}",
             accepted=True,
-            message=f"Recorded {entry.hours}h for {employee_id} on {entry.work_date}.",
+            message=f"Recorded {entry.hours}h for {entry.employee_id} on {entry.work_date}.",
             entry=entry,
         )
-        if idempotency_key:
-            self._idempotency[idempotency_key] = receipt
         self._log(TOOL_SUBMIT_ENTRY, args, True, receipt.to_dict())
+        return receipt
+
+    # Storage hooks. In memory there is nothing to lock or save.
+    def _transaction(self):
+        return nullcontext()
+
+    def _persist(self, entries: list[ShiftEntry]) -> None:
+        pass
+
+    def _reject(self, args: dict[str, Any], problems: list[Problem]) -> Receipt:
+        receipt = Receipt(
+            entry_id=None,
+            accepted=False,
+            message="; ".join(p.message for p in problems),
+            problems=tuple(problems),
+        )
+        self._log(TOOL_SUBMIT_ENTRY, args, False, receipt.to_dict())
         return receipt
 
     # ------------------------------------------------------------------ #

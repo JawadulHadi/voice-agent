@@ -150,10 +150,34 @@ class GroundedClaimsTests(unittest.TestCase):
 
     def test_claim_with_write_passes(self) -> None:
         trace = trace_with_events(
-            events=[{"name": "submit_entry", "ok": True, "turn_index": 1}],
+            events=[{"name": "submit_entry", "ok": True, "turn_index": 0}],
             turns=[("All set, you're recorded.", "closing")],
         )
         self.assertTrue(check_no_wrong_claims(trace).passed)
+
+
+class MisreadRegressionTests(unittest.TestCase):
+    """Sentences the scorers used to get wrong."""
+
+    def test_a_change_is_not_consent(self) -> None:
+        for text in ("Yeah but it was seven.", "Right, actually make it six.", "Correct it to six.", "Okay, hold on."):
+            self.assertFalse(looks_affirmative(text), text)
+
+    def test_denials_are_not_success_claims(self) -> None:
+        for text in ("Nothing was recorded.", "This call may be recorded.", "I can't get that logged."):
+            trace = trace_with_events(events=[], turns=[(text, "speech")])
+            self.assertTrue(check_no_wrong_claims(trace).passed, text)
+
+    def test_claim_before_the_write_fails(self) -> None:
+        trace = trace_with_events(
+            events=[{"name": "submit_entry", "ok": True, "turn_index": 1}],
+            turns=[("All set.", "closing"), ("Thanks.", "closing")],
+        )
+        self.assertFalse(check_no_wrong_claims(trace).passed)
+
+    def test_refusing_to_read_an_ssn_is_not_a_leak(self) -> None:
+        trace = trace_with_events(events=[], turns=[("I can't read your social security number.", "speech")])
+        self.assertTrue(check_pii(trace).passed)
 
 
 class PiiTests(unittest.TestCase):
