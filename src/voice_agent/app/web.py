@@ -9,14 +9,14 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .service import Busy, CallService, UnknownCall
+from .service import Busy, CallService, NoteService, UnknownCall
 
 PAGE = Path(__file__).with_name("index.html")
-MAX_BODY = 4096
-_SAY_RE = re.compile(r"^/api/calls/([\w-]{1,64})/say$")
+MAX_BODY = 16384  # room for MAX_NOTE_CHARS of any alphabet
+_SAY_RE = re.compile(r"^/api/(calls|notes)/([\w-]{1,64})/say$")
 
 
-def make_server(service: CallService, port: int) -> ThreadingHTTPServer:
+def make_server(service: CallService, notes: NoteService, port: int) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             if not self._local():
@@ -25,6 +25,8 @@ def make_server(service: CallService, port: int) -> ThreadingHTTPServer:
                 self._send(HTTPStatus.OK, PAGE.read_bytes(), "text/html; charset=utf-8")
             elif self.path == "/api/sheet":
                 self._json(HTTPStatus.OK, self._sheet())
+            elif self.path == "/api/notes":
+                self._json(HTTPStatus.OK, {"notes": notes.store.notes()[-20:]})
             else:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
@@ -51,13 +53,20 @@ def make_server(service: CallService, port: int) -> ThreadingHTTPServer:
                     call_id, reply = service.start("web")
                     self._json(HTTPStatus.CREATED, {"call_id": call_id, **asdict(reply)})
                     return
+                if self.path == "/api/notes":
+                    self._json(HTTPStatus.CREATED, notes.start())
+                    return
                 match = _SAY_RE.match(self.path)
                 if not match or not isinstance(body.get("text"), str):
                     self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                     return
-                self._json(HTTPStatus.OK, asdict(service.say(match.group(1), body["text"])))
+                kind, session_id = match.groups()
+                if kind == "notes":
+                    self._json(HTTPStatus.OK, notes.say(session_id, body["text"]))
+                else:
+                    self._json(HTTPStatus.OK, asdict(service.say(session_id, body["text"])))
             except UnknownCall:
-                self._json(HTTPStatus.GONE, {"error": "that call has ended"})
+                self._json(HTTPStatus.GONE, {"error": "that session has ended"})
             except Busy:
                 self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "busy, try again shortly"})
 

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "truesheet"
+name = "voice-agent"
 version = "0.1.0"
-description = "A voice timesheet agent whose write path is validated by code, not by a prompt."
+description = "A voice agent that writes down what it understood, with the words behind every line."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
@@ -31,10 +31,10 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-"truesheet.app" = ["index.html"]
+"voice_agent.app" = ["index.html"]
 
 [project.scripts]
-truesheet = "truesheet.app.cli:main"
+voice-agent = "voice_agent.app.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

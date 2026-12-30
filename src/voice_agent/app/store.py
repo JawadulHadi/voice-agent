@@ -44,6 +44,11 @@ CREATE TABLE IF NOT EXISTS calls (
     started_at TEXT NOT NULL,
     transcript TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS notes (
+    note_id TEXT PRIMARY KEY,
+    saved_at TEXT NOT NULL,
+    markdown TEXT NOT NULL
+);
 """
 
 
@@ -86,6 +91,14 @@ class Store:
     def escalations(self) -> list[dict]:
         rows = self._read("SELECT at, reason, employee_id FROM escalations ORDER BY rowid")
         return [{"at": at, "reason": reason, "employee_id": who} for at, reason, who in rows]
+
+    def save_note(self, note_id: str, markdown: str) -> None:
+        with closing(self.connect()) as db:
+            db.execute("INSERT INTO notes VALUES (?, ?, ?)", (note_id, _now(), markdown))
+
+    def notes(self) -> list[dict]:
+        rows = self._read("SELECT saved_at, markdown FROM notes ORDER BY rowid")
+        return [{"saved_at": at, "markdown": markdown} for at, markdown in rows]
 
     def add_escalation(self, reason: str, employee_id: str = "") -> None:
         with closing(self.connect()) as db:

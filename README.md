@@ -1,11 +1,9 @@
-# Truesheet
+# Voice Agent
 
-A voice agent that records hourly workers' timesheets. A worker says
-*"eight hours yesterday, warehouse"*, the agent reads it back with their name,
-and only after a clear yes does it save the row. No app and no login: it runs in
-a browser or on a phone line.
+It listens, writes down what it understood, and **shows you the words each line
+came from**. Anything unclear is marked and asked about, not guessed.
 
-![The browser demo: a call on the left, the saved timesheet and supervisor handoffs on the right](docs/demo.png)
+![What was heard on the left, with the words behind each line highlighted; what was understood on the right](docs/demo.png)
 
 Pure Python standard library. No API keys, no model bill, no dependencies.
 
@@ -17,22 +15,49 @@ Python 3.10 or newer.
 
 ```powershell
 $env:PYTHONPATH = "src"                 # bash: export PYTHONPATH=src
-python -m truesheet demo                # open http://localhost:8000
+python -m voice_agent demo              # open http://localhost:8000
 ```
 
-Press **Start call**, then type, or press **Speak** in Chrome or Edge. Their
-speech recognition sends audio to the browser maker; typing stays local.
-
-The supervisor has a separate channel, which nothing said on a call can reach:
+Press **Start listening** in Chrome or Edge and talk, or type. Their speech
+recognition sends audio to the browser maker; typing stays on your computer.
 
 ```powershell
-python -m truesheet approve emp_005 2026-12-29 4   # allow 4h of overtime that day
-python -m truesheet sheet                          # saved hours and handoffs
+python -m voice_agent notes             # print the notes you saved
 ```
 
 ---
 
-## The design rule: understanding never writes
+## Listen and write
+
+| You say | It writes |
+| --- | --- |
+| "Remind me to call Ali tomorrow at 3" | a task, with the date and person, and asks: morning or afternoon? |
+| "Meeting with Sara on Friday at 2 pm, no wait, 4 pm" | one meeting at 16:00, showing that it changed from 14:00 |
+| "Buy milk, eggs and bread and pay the bill, 4500 rupees" | a shopping list and a payment |
+| "We decided to launch next week" | a decision, marked: no exact day |
+| "Scratch that" | removes the last line, and the words are not kept |
+| "Save" | reads everything back, and saves only after "yes" |
+
+Kinds of line: task, meeting, shopping, payment, decision, question and note.
+Speech that fits none of them is kept word for word as a note.
+
+Three rules make it different from a transcript or a summary:
+
+1. **Every line carries its evidence**, including the later words that changed it.
+2. **Doubt is shown**: morning or afternoon, "next Friday", two days in one line.
+3. **Nothing is stored until you say yes.** An unfinished note stays in memory.
+
+It works from plain rules, so it knows only the phrasings it was taught. Names
+need a capital letter ("call Ali", not "call ali"), English only, and it does not
+grasp meaning the way a language model would. That trade buys a tool that is
+free, private, predictable and never invents a sentence you did not say.
+
+---
+
+## Log hours
+
+The second tab applies the same idea where a wrong line costs money: hourly
+workers record timesheets by talking, in a browser or on a phone line.
 
 ```text
 speech ─► understand.py ─► conversation.py ─► backend.py ─► ledger
@@ -55,6 +80,13 @@ When it is unsure, it asks. When asking does not help, it hands the call to a
 person: injuries, pay disputes, threats, unknown names, unapproved overtime,
 unknown lunch breaks, changes to saved rows.
 
+The supervisor has a separate channel, which nothing said on a call can reach:
+
+```powershell
+python -m voice_agent approve emp_005 2026-12-29 4   # allow 4h of overtime that day
+python -m voice_agent sheet                          # saved hours and handoffs
+```
+
 The 8-hour overtime threshold and 16-hour maximum count every job an employee
 worked that day.
 
@@ -63,14 +95,17 @@ worked that day.
 ## How it is tested
 
 ```powershell
-python -m unittest discover -s tests                 # 102 tests
+python -m unittest discover -s tests                 # 133 tests
 python -m evals.run --agent rules                    # 51 scripted calls
 python -m evals.run --agent rules --golden evals/golden/holdout_calls.jsonl   # 20 more
 ```
 
-The scorers judge what was written to the ledger, not what the agent claims.
-Two control agents keep them honest: `oracle` must score 100% and `sloppy` must
-score 0%.
+Listening has 10 written scenarios in `evals/golden/note_scenarios.jsonl`, plus
+a test for each misreading found by trying to break it.
+
+For timesheets, the scorers judge what was written to the ledger, not what the
+agent claims. Two control agents keep them honest: `oracle` must score 100% and
+`sloppy` must score 0%.
 
 | Check | Question | Mandatory |
 | --- | --- | --- |
@@ -92,29 +127,30 @@ never reported as a score.
 
 ### A perfect score was not enough
 
-The agent passed all 71 scripted calls on its first run. Trying to break it then
-showed it could still save the wrong thing:
+Both parts passed their own scripts early on. Trying to break them then showed
+they could still write the wrong thing:
 
 - "8 to 4 with a 30 minute lunch" saved **0.5 hours** instead of 7.5
-- "8 hours on Monday and Tuesday" saved one day and dropped the other
 - "yes, but also 2 hours driving" **replaced** the first row instead of adding
-- "second shift" was read as the **2nd of the month**
-- The read-back never said **whose** hours they were
+- "Pick up the kids" became a **shopping** item
+- "Ahmed owes me 3,500 rs" **lost the amount**
+- "Scratch that, call Sara" removed a line and **dropped** "call Sara"
 
-All are fixed and pinned in `tests/`. Read 100% as "no known failures", not as
-accuracy on real callers. The scripts and the parser have the same author, and
-no real call audio has been tested.
+All are fixed and pinned in `tests/`. Read a passing run as "no known failures",
+not as accuracy on real speech. The scripts and the rules have the same author,
+and no real audio has been tested.
 
 ---
 
 ## Phone line
 
-`python -m truesheet phone` serves a Twilio voice webhook on port 8080.
+`python -m voice_agent phone` serves a Twilio voice webhook for timesheets on
+port 8080.
 
 1. Copy the roster and give each employee a `"phone"` number in `+1...` form.
 2. Set `TWILIO_AUTH_TOKEN`, `PUBLIC_BASE_URL` (the https address that forwards
    to port 8080) and optionally `ESCALATION_NUMBER`.
-3. Run `python -m truesheet --roster your-roster.json phone` and point the
+3. Run `python -m voice_agent --roster your-roster.json phone` and point the
    Twilio number's voice webhook at `<PUBLIC_BASE_URL>/voice`.
 
 Requests without a valid Twilio signature are rejected, and unknown numbers are
@@ -127,15 +163,16 @@ Twilio number**.
 ## Layout
 
 ```text
-src/truesheet/
+src/voice_agent/
+  notes.py         listening: what gets written, and the evidence for it
   understand.py    speech text to date, hours, job
   conversation.py  the call: ask, read back, confirm, save, hand off
   consent.py       the one definition of "yes"
-  validate.py      every reason a write is illegal
-  backend.py       the write path and audit log
+  validate.py      every reason a timesheet write is illegal
+  backend.py       the timesheet write path and audit log
   app/             SQLite storage, browser demo, Twilio webhook, CLI
 evals/             scorers, scripted calls, control agents, optional Gemini agent
-tests/             102 tests
+tests/             133 tests
 ```
 
 `evals/agents/gemini.py` is an experimental language-model agent for comparison.
@@ -145,8 +182,9 @@ It has not been run against the live API.
 
 ## Not done yet
 
-- Real audio: accents, noise and interruptions on an 8 kHz phone line
-- English replies only, with basic Spanish understanding
+- Real audio: accents, noise and interruptions
+- A language model for open-ended understanding
+- Names without capitals, and languages other than English
 - No login on the demo, so it listens on this computer only
-- No payroll system integration, and no way to amend a saved row
-- A language model for unusual phrasing, limited to reading values
+- Editing a saved note or a saved timesheet row
+- Payroll system integration

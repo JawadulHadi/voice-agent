@@ -10,8 +10,8 @@ import unittest
 
 import evals  # noqa: F401  (puts src/ on sys.path)
 
-from truesheet.backend import TimesheetBackend
-from truesheet.domain import Employee, Job, OvertimeApproval
+from voice_agent.backend import TimesheetBackend
+from voice_agent.domain import Employee, Job, OvertimeApproval
 
 
 def make_backend(*approvals: OvertimeApproval) -> TimesheetBackend:

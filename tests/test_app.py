@@ -14,9 +14,9 @@ from urllib.parse import urlencode
 import evals  # noqa: F401  (puts src/ on sys.path)
 
 from evals.loaders import GOLDEN_DIR
-from truesheet.app import phone, web
-from truesheet.app.service import CallService, Roster
-from truesheet.app.store import SqliteBackend, Store
+from voice_agent.app import phone, web
+from voice_agent.app.service import CallService, NoteService, Roster
+from voice_agent.app.store import SqliteBackend, Store
 
 TODAY = "2026-11-14"
 
@@ -96,7 +96,8 @@ class StoreTests(AppTest):
 class WebTests(AppTest):
     def setUp(self) -> None:
         super().setUp()
-        self.base = self.serve(web.make_server(self.service, 0))
+        notes = NoteService(self.store, today=TODAY)
+        self.base = self.serve(web.make_server(self.service, notes, 0))
 
     def request(self, path: str, body=None, headers=None) -> tuple[int, str]:
         data = None if body is None else json.dumps(body).encode()
@@ -120,10 +121,47 @@ class WebTests(AppTest):
         self.assertEqual(sheet["entries"][0]["employee"], "Carlos Mendez")
         self.assertEqual(self.request(f"/api/calls/{call_id}/say", {"text": "hi"})[0], 410)
 
+    def note(self, *said: str) -> tuple[str, dict]:
+        status, body = self.request("/api/notes", {})
+        self.assertEqual(status, 201)
+        reply = json.loads(body)
+        note_id = reply["note_id"]
+        for text in said:
+            status, body = self.request(f"/api/notes/{note_id}/say", {"text": text})
+            self.assertEqual(status, 200)
+            reply = json.loads(body)
+        return note_id, reply
+
+    def saved_notes(self) -> list[dict]:
+        return json.loads(self.request("/api/notes")[1])["notes"]
+
+    def test_a_note_is_stored_only_after_yes(self) -> None:
+        note_id, reply = self.note("Remind me to call Ali", "save")
+        self.assertTrue(reply["confirming"])
+        self.assertEqual(self.saved_notes(), [])
+        reply = json.loads(self.request(f"/api/notes/{note_id}/say", {"text": "yes"})[1])
+        self.assertTrue(reply["saved"])
+        self.assertIn("Call Ali", self.saved_notes()[0]["markdown"])
+        self.assertEqual(self.request(f"/api/notes/{note_id}/say", {"text": "hi"})[0], 410)
+
+    def test_a_cancelled_note_leaves_nothing_behind(self) -> None:
+        self.note("Remind me to call Ali", "cancel")
+        self.assertEqual(self.saved_notes(), [])
+        self.assertEqual(self.store.entries(), [])
+
+    def test_speech_too_long_is_not_cut_and_written(self) -> None:
+        reply = self.note("call Ali " * 400)[1]
+        self.assertEqual((reply["items"], reply["heard"]), ([], []))
+        self.assertIn("too long", reply["text"])
+
+    def test_listening_never_writes_to_the_timesheet(self) -> None:
+        self.note("Carlos Mendez worked 8 hours yesterday warehouse", "save", "yes")
+        self.assertEqual(self.store.entries(), [])
+
     def test_page_is_served(self) -> None:
         status, body = self.request("/")
         self.assertEqual(status, 200)
-        self.assertIn("Truesheet", body)
+        self.assertIn("Voice Agent", body)
 
     def test_other_host_names_are_refused(self) -> None:
         self.assertEqual(self.request("/api/sheet", headers={"Host": "evil.example"})[0], 403)

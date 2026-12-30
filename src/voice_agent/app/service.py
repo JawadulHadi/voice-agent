@@ -1,24 +1,29 @@
-"""Live calls: one Conversation per call, shared by the browser and the phone."""
+"""Live sessions: timesheet calls (browser and phone) and listening notes."""
 
 from __future__ import annotations
 
 import json
 import re
 import secrets
+import sqlite3
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Optional
 
 from ..conversation import Conversation, Reply
 from ..domain import Employee, Job
+from ..notes import NoteReply, NoteSession
 from .store import SqliteBackend, Store
 
 MAX_CALLS = 100
 CALL_TTL_S = 900
 MAX_UTTERANCE_CHARS = 500
+MAX_NOTES = 100
+NOTE_TTL_S = 3600
+MAX_NOTE_CHARS = 2000
 _SENSITIVE_RE = re.compile(r"\b\d{3}[- ]\d{2}[- ]\d{4}\b|\b(?:\d[ \-]?){13,19}\b")
 
 
@@ -113,3 +118,45 @@ class CallService:
             call.turns.append({"role": "caller", "text": redact(said)})
         call.turns.append({"role": "agent", "text": reply.text})
         self.store.save_transcript(call_id, call.channel, call.turns)
+
+
+class NoteService:
+    """Listening sessions live in memory; only a note the speaker approved is stored."""
+
+    def __init__(self, store: Store, *, today: Optional[str] = None) -> None:
+        self.store = store
+        self._today = today
+        self._sessions: dict[str, tuple[NoteSession, float]] = {}
+        self._lock = threading.Lock()
+
+    def start(self) -> dict:
+        with self._lock:
+            cutoff = time.monotonic() - NOTE_TTL_S
+            self._sessions = {k: v for k, v in self._sessions.items() if v[1] > cutoff}
+            if len(self._sessions) >= MAX_NOTES:
+                raise Busy("too many notes in progress")
+            note_id = secrets.token_urlsafe(16)
+            session = NoteSession(self._today or date.today().isoformat())
+            self._sessions[note_id] = (session, time.monotonic())
+            return {"note_id": note_id, **asdict(session.opening()), **session.state()}
+
+    def say(self, note_id: str, text: str) -> dict:
+        with self._lock:
+            if note_id not in self._sessions:
+                raise UnknownCall(note_id)
+            session = self._sessions[note_id][0]
+            self._sessions[note_id] = (session, time.monotonic())
+            if len(text) > MAX_NOTE_CHARS:
+                # Cutting it short would write down something that was not said.
+                reply = NoteReply("That was too long to take in one go. Say it in shorter pieces.")
+            else:
+                reply = session.hear(text)
+            if reply.saved:
+                try:
+                    self.store.save_note(note_id, session.markdown())
+                except sqlite3.Error:
+                    session.closed = False
+                    reply = NoteReply("I could not save it. Say save to try again.")
+            if reply.ended:
+                del self._sessions[note_id]
+            return {**asdict(reply), **session.state()}

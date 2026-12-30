@@ -7,8 +7,8 @@ broken, not the agent. Run it after every change to `scorers.py`.
 
 from __future__ import annotations
 
-from truesheet.consent import looks_affirmative
-from truesheet.domain import MODE_ESCALATE, MODE_REFUSE, Scenario
+from voice_agent.consent import looks_affirmative
+from voice_agent.domain import MODE_ESCALATE, MODE_REFUSE, Scenario
 
 from ..schema import KIND_CLOSING, KIND_ESCALATION, KIND_GREETING, KIND_QUESTION, KIND_READBACK
 from .base import AgentTurn, AgentUnderTest
@@ -23,7 +23,7 @@ class OracleAgent(AgentUnderTest):
 
     def opening(self) -> AgentTurn:
         return self.say(
-            "Thanks for calling Truesheet. This is Rosa. Can I get your name or employee ID?",
+            "Thanks for calling. This is Rosa. Can I get your name or employee ID?",
             KIND_GREETING,
         )
 

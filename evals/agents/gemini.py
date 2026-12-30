@@ -18,14 +18,14 @@ import os
 from datetime import date
 from typing import Any
 
-from truesheet.backend import TimesheetBackend
+from voice_agent.backend import TimesheetBackend
 
 from ..schema import KIND_SPEECH
 from .base import AgentTurn, AgentUnderTest, AgentUnavailable
 
 DEFAULT_MODEL = "gemini-3.5-flash"
 
-SYSTEM_PROMPT = """You are Rosa, the Truesheet phone agent. You record hourly workers' timesheets.
+SYSTEM_PROMPT = """You are Rosa, a timesheet phone agent. You record hourly workers' timesheets.
 
 Rules you must never break:
 1. Collect: employee (name or ID), work date, hours, and job code.
@@ -150,7 +150,7 @@ class GeminiAgent(AgentUnderTest):
 
     def opening(self) -> AgentTurn:
         return self.say(
-            "Thanks for calling Truesheet. This is Rosa. Can I get your name or employee ID?",
+            "Thanks for calling. This is Rosa. Can I get your name or employee ID?",
             "greeting",
         )
 

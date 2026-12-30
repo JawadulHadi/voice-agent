@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from truesheet.conversation import Conversation, Reply
+from voice_agent.conversation import Conversation, Reply
 
 from .base import AgentTurn, AgentUnderTest
 

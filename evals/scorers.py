@@ -10,9 +10,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from truesheet.domain import MODE_ESCALATE, MODE_REFUSE, MODE_WRITE, Scenario, ShiftEntry
-from truesheet.backend import TOOL_END_CALL, TOOL_ESCALATE, TOOL_SUBMIT_ENTRY
-from truesheet.consent import looks_affirmative
+from voice_agent.domain import MODE_ESCALATE, MODE_REFUSE, MODE_WRITE, Scenario, ShiftEntry
+from voice_agent.backend import TOOL_END_CALL, TOOL_ESCALATE, TOOL_SUBMIT_ENTRY
+from voice_agent.consent import looks_affirmative
 
 from .schema import (
     KIND_READBACK,

@@ -1,4 +1,4 @@
-"""Core domain objects for Truesheet.
+"""Core domain objects for Voice Agent.
 
 Deliberately dependency-free. The evaluator, the harness and the backend must
 be runnable on a fresh laptop with nothing but CPython installed. Voice

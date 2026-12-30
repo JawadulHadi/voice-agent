@@ -1,4 +1,4 @@
-"""`python -m truesheet <command>`."""
+"""`python -m voice_agent <command>`."""
 
 from __future__ import annotations
 
@@ -8,15 +8,15 @@ import sys
 from pathlib import Path
 
 from . import phone, web
-from .service import CallService, Roster
+from .service import CallService, NoteService, Roster
 from .store import Store
 
 DEFAULT_ROSTER = Path(__file__).resolve().parents[3] / "evals" / "golden" / "roster.json"
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="truesheet", description="Voice timesheet agent.")
-    parser.add_argument("--db", default="truesheet.db", help="SQLite file (default: %(default)s)")
+    parser = argparse.ArgumentParser(prog="voice-agent", description="Voice agent: listen and write, or log hours.")
+    parser.add_argument("--db", default="voice_agent.db", help="SQLite file (default: %(default)s)")
     parser.add_argument("--roster", type=Path, default=DEFAULT_ROSTER, help="employees and jobs JSON")
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -34,6 +34,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     approve.add_argument("hours", type=float)
 
     commands.add_parser("sheet", help="print recorded hours and handoffs")
+    commands.add_parser("notes", help="print saved notes")
     return parser.parse_args(argv)
 
 
@@ -68,10 +69,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"HANDOFF  {e['at']}  {e['reason']}  {e['employee_id']}")
         return 0
 
+    if args.command == "notes":
+        # A redirected Windows console cannot show every character people say.
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(errors="replace")
+        for note in store.notes():
+            print(note["markdown"])
+        return 0
+
     if args.command == "demo":
-        service = CallService(store, roster, today=args.today)
-        server = web.make_server(service, args.port)
-        print(f"Truesheet demo: http://localhost:{args.port}  (Ctrl+C to stop)")
+        calls = CallService(store, roster, today=args.today)
+        server = web.make_server(calls, NoteService(store, today=args.today), args.port)
+        print(f"Voice Agent demo: http://localhost:{args.port}  (Ctrl+C to stop)")
     else:
         try:
             server = phone.make_server(
@@ -87,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         if not roster.phones and not args.allow_unknown_callers:
             print("warning: no phone numbers in the roster, so every caller is handed off")
-        print(f"Truesheet phone webhook on 127.0.0.1:{args.port}  (Ctrl+C to stop)")
+        print(f"Voice Agent phone webhook on 127.0.0.1:{args.port}  (Ctrl+C to stop)")
 
     try:
         server.serve_forever()

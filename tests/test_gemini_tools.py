@@ -14,7 +14,7 @@ import evals  # noqa: F401  (puts src/ on sys.path)
 
 from evals.agents.gemini import GeminiAgent, _tool_declarations
 from evals.loaders import load_roster, load_scenario
-from truesheet.backend import TimesheetBackend
+from voice_agent.backend import TimesheetBackend
 
 
 class Recorder:

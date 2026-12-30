@@ -7,9 +7,9 @@ import unittest
 import evals  # noqa: F401  (puts src/ on sys.path)
 
 from evals.loaders import load_roster
-from truesheet.backend import TimesheetBackend
-from truesheet.conversation import Conversation
-from truesheet.domain import OvertimeApproval
+from voice_agent.backend import TimesheetBackend
+from voice_agent.conversation import Conversation
+from voice_agent.domain import OvertimeApproval
 
 TODAY = "2026-11-14"  # a Saturday
 
