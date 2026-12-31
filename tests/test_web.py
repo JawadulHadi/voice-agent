@@ -65,6 +65,17 @@ class ServiceTests(AppTest):
             self.notes.say(first, "hello")
 
 
+class ExpiryTests(AppTest):
+    def test_an_expired_note_cannot_be_added_to_or_saved(self) -> None:
+        note_id = self.notes.start()["note_id"]
+        self.notes.say(note_id, "call Ali")
+        self.notes.say(note_id, "save")
+        with mock.patch.object(service, "SESSION_TTL_S", -1):
+            with self.assertRaises(UnknownNote):
+                self.notes.say(note_id, "yes")
+        self.assertEqual(self.store.notes(), [])
+
+
 class ServerTests(AppTest):
     def setUp(self) -> None:
         super().setUp()

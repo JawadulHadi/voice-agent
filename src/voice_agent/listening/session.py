@@ -16,14 +16,15 @@ from .words import MONTHS, WEEKDAYS, detail_text, redact
 
 MAX_UTTERANCES = 200
 TAKEN_BACK = "[taken back]"
-_CORRECTION_RE = re.compile(r"^(?:(?:no wait|no(?=,)|actually|sorry|i mean|make that|make it)\b[\s,]*)+", re.IGNORECASE)
+_CORRECTION_RE = re.compile(r"^(?:(?:no wait|no|actually|sorry|i mean|make that|make it)\b[\s,]*)+", re.IGNORECASE)
 # "sorry" and "actually" also start ordinary sentences; these do not.
 _SURE_CORRECTION_RE = re.compile(r"\b(?:no wait|i mean|make that|make it)\b", re.IGNORECASE)
 # Words a bare new value is made of; anything much beyond these is a new sentence.
 _VALUE_WORDS_RE = re.compile(
     rf"\b(?:at|on|to|for|it|is|make|that|change|instead|the|am|pm|o'?clock|next|this|last|tomorrow|today|tonight|yesterday|"
     rf"day|after|morning|afternoon|evening|night|noon|midnight|dollars?|rupees?|rs|euros?|pounds?|usd|pkr|"
-    rf"{'|'.join(WEEKDAYS)}|{'|'.join(MONTHS)}|\d+(?::\d\d)?(?:st|nd|rd|th|am|pm)?)\b|'s\b|[$€£,.]"
+    rf"hundred|thousand|lakh|million|crore|billion|cents?|pence|paise|"
+    rf"{'|'.join(WEEKDAYS)}|{'|'.join(MONTHS)}|\d+(?::\d\d)?(?:st|nd|rd|th|am|pm|k)?)\b|'s\b|[$€£,.]"
 )
 # "Remove that stain" is a chore, so only "scratch that" may be followed by more words.
 _REMOVE_RE = re.compile(
@@ -70,7 +71,7 @@ class NoteSession:
             if looks_affirmative(said):
                 self.closed = True
                 return NoteReply("Saved.", ended=True, saved=True)
-            if looks_negative(said) and len(said.split()) <= 3:
+            if looks_negative(said):
                 return NoteReply("Not saved. Tell me what to change, or say scratch that.")
 
         if _CANCEL_RE.match(said):
@@ -124,13 +125,15 @@ class NoteSession:
                 item.unsure.append("this sounds like a correction, so check the line before")
             self.items.append(item)
             added.append(item)
-        for gone in removed:  # after the loop, which reads positions in `said`
-            self._withdraw(gone)
+        self._withdraw(removed)  # after the loop, which reads positions in `said`
         return NoteReply(self._acknowledge(added, changed))
 
-    def _withdraw(self, gone: Item) -> None:
+    def _withdraw(self, removed: list[Item]) -> None:
         """Words that were taken back are not kept, so they are not saved either."""
-        spans = [{"utterance": gone.utterance, "start": gone.start, "end": gone.end}, *gone.also]
+        spans = []
+        for gone in removed:
+            spans += [{"utterance": gone.utterance, "start": gone.start, "end": gone.end}, *gone.also]
+        # Last first, across all of them, so no replacement moves one still to be done.
         for span in sorted(spans, key=lambda s: (s["utterance"], s["start"]), reverse=True):
             index, start, end = span["utterance"], span["start"], span["end"]
             line = self.heard[index]
@@ -163,7 +166,7 @@ class NoteSession:
         if not changes:
             return None
         if at:
-            item.unsure = [u for u in item.unsure if "morning" not in u] + time_unsure
+            item.unsure = [u for u in item.unsure if "morning" not in u and "time" not in u] + time_unsure
         if when:
             item.unsure = [u for u in item.unsure if "day" not in u.lower()] + date_unsure
         item.changes += changes
@@ -226,7 +229,7 @@ class NoteSession:
     def state(self) -> dict:
         return {
             "confirming": self.confirming,
-            "heard": self.heard,
+            "heard": list(self.heard),
             "items": [asdict(i) for i in self.items],
             "markdown": self.markdown(),
         }

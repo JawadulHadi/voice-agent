@@ -9,9 +9,24 @@ from typing import Optional
 from .words import MONTHS, WEEKDAYS
 
 _TIME_RE = re.compile(
-    r"\b(?:at|by|around|before|after) (\d{1,2})(?!\d)(?:[:.](\d\d)(?!\d))?(?![\d,.]\d)\s*(am\b|pm\b|o'?clock\b)?"
+    r"\b(?:at|by|around|before|after) (\d{1,2})(?!\d)(?:[:.](\d\d)(?!\d))?(?![\d,.]\d)\s*(am\b|pm\b)?"
     r"(?!\s*(?:dollars?|rupees?|euros?|pounds?|days?|weeks?|months?|people|percent|%|hours?|st\b|nd\b|rd\b|th\b))|"
     r"(?<![\d:])(\d{1,2})(?::(\d\d))?\s*(am|pm)\b"
+)
+
+
+# A year said with a date: "January 5th, 2028". Not "March 5, 2000 rupees".
+_YEAR = (
+    r"(?:(?:\s*,)?(?:\s+of)?\s+((?:19|20)\d\d)\b(?!\s*(?:dollars?|rupees?|euros?|pounds?|usd|pkr|rs)\b))?"
+)
+# Ways of giving a time that this does not work out. Reading part of one would be wrong.
+_PARTIAL_TIME_RE = re.compile(
+    r"\b(?:half|quarter) (?:past|to|after|before|till|of) (?:\d{1,2}(?![\d,])|noon\b|midnight\b)|"
+    r"\b\d{1,2} minutes? (?:past|to|after|before|till) (?:\d{1,2}\b|noon\b|midnight\b)|"
+    r"\b(?:at|by|around) \d{1,2} (?:past|to|till) \d{1,2}\b|"
+    r"\b\d{1,2} (?:past|to|till) \d{1,2}\s*(?:am|pm)\b|"
+    r"\bhalf \d{1,2}\s*(?:am|pm)\b|\b(?:at|by|around) half \d{1,2}\b|"
+    r"\b\d{1,2} (?:oh|o) \d\b"
 )
 
 
@@ -37,59 +52,80 @@ def _first_from(today: date, candidates) -> Optional[date]:
 
 
 def find_when(text: str, today: date) -> tuple[Optional[str], list[str]]:
-    """A date for something being planned: plain weekdays look forward."""
-    unsure: list[str] = []
-    named = set(re.findall(rf"\b(?:tomorrow|today|tonight|yesterday|{'|'.join(WEEKDAYS)})\b", text))
-    if len(named - {"tonight"}) > 1:
-        return None, ["more than one day is mentioned"]  # picking one would be a guess
-    for phrase, offset in (("day after tomorrow", 2), ("tomorrow", 1), ("tonight", 0),
-                           ("today", 0), ("yesterday", -1)):
-        if re.search(rf"\b{phrase}\b", text):
-            return (today + timedelta(days=offset)).isoformat(), unsure
-    span = re.search(r"\bin (\d{1,3}) (day|week)s?\b", text)
-    if span:
-        days = int(span.group(1)) * (7 if span.group(2) == "week" else 1)
-        return (today + timedelta(days=days)).isoformat(), unsure
+    """A date for something being planned: plain weekdays look forward.
+
+    Every way of naming a day is read. If they point at different days, none is chosen.
+    """
+    rest = text
+
+    def take(pattern: str) -> list[re.Match]:
+        # What has been read is blanked, so "day after tomorrow" is not also "tomorrow".
+        nonlocal rest
+        matches = list(re.finditer(pattern, rest))
+        for m in matches:
+            rest = rest[: m.start()] + " " * (m.end() - m.start()) + rest[m.end():]
+        return matches
 
     months = "|".join(MONTHS)
-    match = re.search(rf"\b({months}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?\b", text)
-    month_day = (match.group(1), match.group(2)) if match else None
-    if not month_day:
-        match = re.search(rf"\b(\d{{1,2}})(?:st|nd|rd|th)? (?:of )?({months})\b", text)
-        month_day = (match.group(2), match.group(1)) if match else None
-    ordinal = re.search(r"\bthe (\d{1,2})(?:st|nd|rd|th)\b", text)
-    if month_day or ordinal:
-        if month_day:
-            day = int(month_day[1])
-            month = MONTHS.index(month_day[0]) + 1
-            found = _first_from(today, (date_or_none(today.year + n, month, day) for n in range(9)))
+    written = [(m[1], m[2], m[3]) for m in take(rf"\b({months}) (?:the )?(\d{{1,2}})(?:st|nd|rd|th)?\b{_YEAR}")]
+    written += [(m[2], m[1], m[3]) for m in take(rf"\b(\d{{1,2}})(?:st|nd|rd|th)? (?:of )?({months})\b{_YEAR}")]
+    found: list[Optional[date]] = []
+    for name, day, year in written:
+        month = MONTHS.index(name) + 1
+        if year:  # a year that was said is kept, even if it has passed
+            found.append(date_or_none(int(year), month, int(day)))
         else:
-            day = int(ordinal.group(1))
-            found = _first_from(today, (_day_in_month(today, n, day) for n in range(12)))
-        if found:
-            return found.isoformat(), unsure
+            found.append(_first_from(today, (date_or_none(today.year + n, month, int(day)) for n in range(9))))
+    # "the 2nd floor" and "the 1st draft" are not days.
+    for m in take(r"\bthe (\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:floor|draft|time|version|one|item|half|quarter|round|place)\b)"):
+        found.append(_first_from(today, (_day_in_month(today, n, int(m[1])) for n in range(12))))
+    if None in found:
         return None, ["that date does not exist"]
 
-    weekday = re.search(rf"\b(?:(last|next) )?({'|'.join(WEEKDAYS)})\b", text)
-    if weekday:
-        qualifier, name = weekday.groups()
+    for phrase, offset in (("day after tomorrow", 2), ("tomorrow", 1), ("tonight", 0),
+                           ("today", 0), ("yesterday", -1)):
+        if take(rf"\b{phrase}\b"):
+            found.append(today + timedelta(days=offset))
+    for m in take(r"\bin (\d{1,3}) (day|week)s?\b"):
+        found.append(today + timedelta(days=int(m[1]) * (7 if m[2] == "week" else 1)))
+
+    days = set(found)
+    unsure: list[str] = []
+    for m in take(rf"\b(?:(last|next) )?({'|'.join(WEEKDAYS)})\b"):
+        qualifier, name = m.groups()
         index = WEEKDAYS.index(name)
+        if any(d.weekday() == index for d in found):
+            continue  # "Friday January 8th" says one day twice
         if qualifier == "last":
-            return (today - timedelta(days=(today.weekday() - index) % 7 or 7)).isoformat(), unsure
-        found = _next_weekday(today, index)
-        if qualifier == "next" and (found - today).days < 7:
+            days.add(today - timedelta(days=(today.weekday() - index) % 7 or 7))
+            continue
+        coming = _next_weekday(today, index)
+        if qualifier == "next" and (coming - today).days < 7:
             unsure.append(f"'next {name.title()}' could also mean a week later")
         elif index == today.weekday():
             unsure.append(f"today is {name.title()}; I took next week")
-        return found.isoformat(), unsure
+        days.add(coming)
+
+    if len(days) > 1:
+        return None, ["more than one day is mentioned"]  # picking one would be a guess
+    if days:
+        return days.pop().isoformat(), unsure
 
     vague = re.search(r"\b(next week|next month|this week|soon|later|end of the (?:week|month))\b", text)
-    if vague:
-        unsure.append(f"no exact day for '{vague.group(1)}'")
-    return None, unsure
+    return None, [f"no exact day for '{vague.group(1)}'"] if vague else []
 
 
 def find_time(text: str) -> tuple[Optional[str], list[str]]:
+    if _PARTIAL_TIME_RE.search(text):
+        return None, ["the time could not be read exactly"]
+    # "5 o'clock" is "at 5", and "5 30 pm" is "5:30 pm".
+    text = re.sub(r"\b(\d{1,2}) o'?clock\b", r"at \1", text)
+    text = re.sub(r"\b(\d{1,2}) ([0-5]\d)(?=\s*(?:am|pm)\b)", r"\1:\2", text)
+    text = re.sub(
+        r"\b(at|by|around) (\d{1,2}) ([0-5]\d)\b(?!\s*(?:dollars?|rupees?|rs|euros?|pounds?|usd|pkr|days?|weeks?|months?|people|percent|%|hours?|minutes?))",
+        r"\1 \2:\3",
+        text,
+    )
     if re.search(r"\bnoon\b", text):
         return "12:00", []
     if re.search(r"\bmidnight\b", text):

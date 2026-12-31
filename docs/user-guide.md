@@ -19,10 +19,10 @@ one breath: *"Call Ali and buy milk and pay the rent"* gives three lines.
 
 | Detail | Examples it understands |
 | --- | --- |
-| Date | today, tonight, tomorrow, day after tomorrow, yesterday, in 3 days, Friday, next Monday, last Friday, January 5th, the 5th |
-| Time | at 3 pm, at 9.30, 4 pm, noon, midnight, "at 3" (asks which half of the day) |
+| Date | today, tonight, tomorrow, day after tomorrow, yesterday, in 3 days, Friday, next Monday, last Friday, January 5th, January 5th 2028, the 5th |
+| Time | at 3 pm, at 9.30, 4 pm, five thirty pm, 5 o'clock, noon, midnight, "at 3" (asks which half of the day) |
 | People | Names with a capital letter after words like call, email, with, to; also mum, dad, boss, doctor, landlord |
-| Money | $45, €20, £10, rs 500, 4500 rupees, $2 million, 3 lakh rupees |
+| Money | $45, €20, £10, rs 500, 4500 rupees, $2 million, 3 lakh rupees, 5 dollars and 50 cents |
 | Contact | Email addresses and phone numbers |
 | Shopping items | "milk, eggs and bread" |
 
@@ -37,6 +37,8 @@ A line with a doubt has a coloured border and says why, for example:
 - *no exact day for 'next week'*
 - *more than one day is mentioned*, so the date is left empty
 - *that date does not exist*
+- *the time could not be read exactly*, for "half past nine" or "quarter to six",
+  so say "9:30" or "5:45"
 - *this sounds like a correction, so check the line before*
 
 ## Changing what was written
@@ -78,6 +80,8 @@ heard.
 
 - One thing you say can be up to 2000 characters, 1000 when typed
 - A note holds up to 200 things said
-- An unsaved note is discarded after an hour without activity, or when the app stops
+- An unsaved note expires after an hour without activity, and is lost when the app stops
 - The page lists the 20 newest saved notes; `python run.py notes` prints them all
-- Card numbers and US social security numbers are replaced with `[redacted]`
+- Card numbers are replaced with `[redacted]`. US social security numbers are
+  replaced only with separators (`123-45-6789`, `123 45 6789`), not as
+  `123456789`. Do not dictate sensitive numbers

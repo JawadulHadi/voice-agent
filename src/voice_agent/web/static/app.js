@@ -9,6 +9,9 @@
   let ear = null, wantEar = false, usedMic = false;
   let talking = null; // what is being said aloud, and whether to listen again after
   let queue = Promise.resolve();
+  let opening = null; // the request creating a note, shared by everyone waiting for it
+  let discarded = 0; // raised by New note, so a note that arrives late is closed, not shown
+  let micRequest = 0, micWaiting = false; // a Start listening still waiting for its note
 
   // Everything on screen is set as text, never as HTML: it is whatever someone said.
   function el(tag, cls, text) {
@@ -114,12 +117,22 @@
 
   // ---- Talking to the server ----------------------------------------------
 
-  async function ensureNote() {
-    if (noteId) return;
-    note = await post("/api/notes", {});
-    noteId = note.note_id;
-    status(note.text);
-    render();
+  // Typing and Start listening can both ask at once; they must get the same note.
+  function ensureNote() {
+    if (noteId) return Promise.resolve();
+    if (opening) return opening;
+    const asked = discarded;
+    opening = post("/api/notes", {}).then(reply => {
+      if (asked !== discarded) {
+        post(`/api/notes/${reply.note_id}/say`, { text: "cancel" }).catch(() => {});
+        return;
+      }
+      note = reply;
+      noteId = reply.note_id;
+      status(reply.text);
+      render();
+    }).finally(() => { if (asked === discarded) opening = null; });
+    return opening;
   }
 
   // One request at a time and in order, so nothing said while waiting is lost.
@@ -128,6 +141,7 @@
     queue = queue.then(async () => {
       try {
         await ensureNote();
+        if (!noteId) return; // New note was pressed while this was waiting
         const reply = await post(`/api/notes/${noteId}/say`, { text });
         note = reply;
         status(reply.text);
@@ -215,6 +229,8 @@
   }
 
   function stopListening() {
+    micRequest++; // calls off a start that has not happened yet
+    micWaiting = false;
     wantEar = false;
     if (ear) ear.stop();
     $("note-mic").textContent = "Start listening";
@@ -223,10 +239,21 @@
   // ---- Buttons --------------------------------------------------------------
 
   $("note-mic").onclick = () => {
-    const listening = wantEar || Boolean(talking && talking.resume);
+    const listening = wantEar || micWaiting || Boolean(talking && talking.resume);
     quiet();
     if (listening) return stopListening();
-    ensureNote().then(startListening).catch(err => status(err.message));
+    const request = ++micRequest;
+    micWaiting = true;
+    $("note-mic").textContent = "Stop listening";
+    ensureNote().then(() => {
+      if (request !== micRequest) return;
+      micWaiting = false;
+      if (noteId) startListening(); else stopListening();
+    }).catch(err => {
+      if (request !== micRequest) return;
+      stopListening();
+      status(err.message);
+    });
   };
   $("note-form").onsubmit = e => {
     e.preventDefault();
@@ -240,6 +267,8 @@
   $("new").onclick = () => {
     stopListening();
     quiet();
+    discarded++;
+    opening = null;
     queue = queue.then(() => {
       if (noteId) post(`/api/notes/${noteId}/say`, { text: "cancel" }).catch(() => {});
       note = noteId = null;

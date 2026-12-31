@@ -28,7 +28,12 @@ _ORDINALS = {
 }
 _ORDINALS["thirtieth"] = 30
 # "one" is often a pronoun ("the blue one"), so it needs a numeric neighbour.
-_AFTER_ONE = {"hour", "hours", "hr", "hrs", "and", "minutes", "oclock", "to"}
+_AFTER_ONE = {
+    "hour", "hours", "hr", "hrs", "and", "minutes", "oclock", "o'clock", "to", "pm",
+    "dollar", "dollars", "rupee", "rupees", "euro", "euros",  # not "pound": it is also a weight
+    "hundred", "thousand", "lakh", "million", "crore", "billion",
+}
+_MINUTES = {"fifteen", "thirty", "forty"}  # "at one thirty"
 
 _SENSITIVE_RE = re.compile(r"\b\d{3}[- ]\d{2}[- ]\d{4}\b|\b(?:\d[ \-]?){13,19}\b")
 
@@ -53,7 +58,12 @@ def words_to_numbers(text: str) -> str:
                 continue
             out.append(str(value))
         elif word == "one":
-            numeric = following in _AFTER_ONE or bool(out and out[-1].isdigit())
+            previous, after = (out[-1] if out else ""), (words[i + 2] if i + 2 < len(words) else "")
+            # "am" is also a verb ("which one am I"), so it needs "at" or "by" before.
+            clock = (following == "am" and previous in ("at", "by", "around")) or (
+                following in _MINUTES and (previous in ("at", "by") or after in ("am", "pm"))
+            )
+            numeric = following in _AFTER_ONE or previous.isdigit() or clock
             out.append("1" if numeric else word)
         elif word in _NUMBERS:
             out.append(str(_NUMBERS[word]))

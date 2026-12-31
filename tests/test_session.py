@@ -122,5 +122,40 @@ class TakenBackTests(unittest.TestCase):
         self.assertIn("(now 16:00)", session.hear("save").text)
 
 
+class AfterTheReadBackTests(unittest.TestCase):
+    def test_a_correction_that_starts_with_no_is_applied(self) -> None:
+        for said in ("no, 6000 rupees", "no 6000 rupees"):
+            with self.subTest(said=said):
+                state = listen("pay Ali 500 rupees", "save", said).state()
+                self.assertEqual([i["amount"] for i in state["items"]], ["6000 PKR"])
+
+    def test_a_plain_refusal_writes_nothing(self) -> None:
+        for said in ("no", "No, thanks.", "not yet", "don't save it", "no, don't save", "never mind", "wait"):
+            with self.subTest(said=said):
+                state = listen("pay Ali 500 rupees", "save", said).state()
+                self.assertEqual(len(state["items"]), 1)
+                self.assertFalse(state["confirming"])
+
+    def test_a_correction_can_use_a_scale_word(self) -> None:
+        state = listen("pay Ali 500 rupees", "no, 5 thousand rupees").state()
+        self.assertEqual([i["amount"] for i in state["items"]], ["5000 PKR"])
+
+
+class SnapshotTests(unittest.TestCase):
+    def test_an_earlier_reply_is_not_changed_by_later_words(self) -> None:
+        session = listen("call Ali")
+        before = session.state()
+        session.hear("call Bob")
+        self.assertEqual(before["heard"], ["call Ali"])
+
+
+class TwoRemovalsTests(unittest.TestCase):
+    def test_both_removed_passages_are_taken_out_cleanly(self) -> None:
+        session = listen("meeting with Sara at 3", "buy milk, scratch that, make it 4 pm, scratch that")
+        state = session.state()
+        self.assertEqual(state["items"], [])
+        self.assertEqual(state["heard"], ["[taken back]", "[taken back], scratch that, [taken back], scratch that"])
+
+
 if __name__ == "__main__":
     unittest.main()

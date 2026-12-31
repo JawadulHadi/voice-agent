@@ -36,8 +36,9 @@ In VS Code the tests appear in the **Testing** panel.
 ## Automated checks
 
 `.github/workflows/ci.yml` runs on every pull request: the tests on Windows and
-Linux with Python 3.10 and 3.13, a start-from-clone check, a script syntax check
-and an installation check.
+Linux with Python 3.10 and 3.13, a check that `python run.py --help` runs from a
+fresh clone (it does not start the server), a script syntax check and an
+installation check.
 
 ## Releasing
 

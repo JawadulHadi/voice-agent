@@ -154,6 +154,85 @@ class ReviewFindingTests(unittest.TestCase):
         self.assertIn("more than one day is mentioned", item.unsure)
 
 
+class SpokenFormTests(unittest.TestCase):
+    """Second review: the ways people actually say times, dates and money."""
+
+    def line(self, said: str) -> dict:
+        items = listen(said).state()["items"]
+        self.assertEqual(len(items), 1, items)
+        return items[0]
+
+    def test_times(self) -> None:
+        for said, time in (
+            ("call Ali at five thirty pm", "17:30"),
+            ("call Ali at 5:30 pm", "17:30"),
+            ("call Ali at one pm", "13:00"),
+            ("call Ali at one thirty pm", "13:30"),
+            ("call Ali at 5 o'clock in the evening", "17:00"),
+            ("call Ali at 5 o'clock", "5:00"),
+            ("call Ali 5 o'clock", "5:00"),
+        ):
+            with self.subTest(said=said):
+                self.assertEqual(self.line(said)["time"], time)
+        self.assertIn("morning or the afternoon", self.line("call Ali 5 o'clock")["unsure"][0])
+
+    def test_a_time_it_cannot_work_out_is_left_empty_with_a_reason(self) -> None:
+        for said in ("quarter to 6 pm", "half past nine pm", "at twenty to six", "ten minutes past 4 pm",
+                     "from 5 to 6 pm", "at five oh five pm"):
+            with self.subTest(said=said):
+                item = self.line("call Ali " + said)
+                self.assertIsNone(item["time"])
+                self.assertIn("the time could not be read exactly", item["unsure"])
+
+    def test_a_stated_year_is_kept(self) -> None:
+        self.assertEqual(self.line("meet Ali on January 5th, 2028")["date"], "2028-01-05")
+        self.assertEqual(self.line("meet Ali on 5th of March 2028")["date"], "2028-03-05")
+        item = self.line("meet Ali on February 29, 2027")
+        self.assertEqual((item["date"], item["unsure"]), (None, ["that date does not exist"]))
+
+    def test_two_different_days_leave_the_date_empty(self) -> None:
+        for said in ("tomorrow or January 5th", "on Friday or January 5th", "the 3rd or the 4th"):
+            with self.subTest(said=said):
+                item = self.line("meet Ali " + said)
+                self.assertEqual((item["date"], item["unsure"]), (None, ["more than one day is mentioned"]))
+
+    def test_one_day_said_two_ways_is_still_one_day(self) -> None:
+        for said, day in (("Friday January 8th", "2027-01-08"), ("tomorrow, Thursday", "2026-12-31"),
+                          ("today, Wednesday", "2026-12-30")):
+            with self.subTest(said=said):
+                self.assertEqual(self.line("meet Ali " + said)["date"], day)
+
+    def test_amounts(self) -> None:
+        for said, amount in (
+            ("buy a hundred and 5 eggs and pay 20 dollars", "20 USD"),
+            ("pay Ali five dollars and fifty cents", "5.50 USD"),
+            ("pay Ali $5 and 5 cents", "5.05 USD"),
+            ("pay Ali 5.50 dollars", "5.50 USD"),
+            ("pay Ali one dollar", "1 USD"),
+            ("pay Ali one hundred dollars", "100 USD"),
+        ):
+            with self.subTest(said=said):
+                self.assertEqual(listen(said).state()["items"][-1]["amount"], amount)
+        self.assertIsNone(self.line("pay Ali five thousand five hundred rupees")["amount"])
+
+    def test_amounts_written_without_a_space(self) -> None:
+        for said, amount in (("pay Rs500", "500 PKR"), ("pay pkr500", "500 PKR"), ("pay 500usd", "500 USD"),
+                             ("pay $2million", "2000000 USD"), ("pay 5 dollars, 50 cents", "5.50 USD")):
+            with self.subTest(said=said):
+                self.assertEqual(listen(said).state()["items"][-1]["amount"], amount)
+
+    def test_ordinary_words_are_not_read_as_times_dates_or_money(self) -> None:
+        self.assertIsNone(self.line("ask which one am I taking")["time"])
+        self.assertIsNone(self.line("buy one pound of flour")["amount"])
+        self.assertEqual(self.line("meet Ali on the 2nd floor tomorrow")["date"], "2026-12-31")
+
+    def test_a_currency_is_not_a_person(self) -> None:
+        self.assertEqual(self.line("pay Rs 500 to Ali")["people"], ["Ali"])
+
+    def test_other_scripts_are_written_down(self) -> None:
+        self.assertEqual(self.line("مرحبا")["quote"], "مرحبا")
+
+
 class HostileInputTests(unittest.TestCase):
     def test_long_junk_is_handled_quickly(self) -> None:
         started = time.monotonic()

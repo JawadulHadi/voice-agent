@@ -33,10 +33,14 @@ class NoteService:
         self._sessions: dict[str, tuple[NoteSession, float]] = {}
         self._lock = threading.Lock()
 
+    def _drop_expired(self) -> None:
+        """Forget notes left alone too long. Call with the lock held."""
+        cutoff = time.monotonic() - SESSION_TTL_S
+        self._sessions = {k: v for k, v in self._sessions.items() if v[1] > cutoff}
+
     def start(self) -> dict:
         with self._lock:
-            cutoff = time.monotonic() - SESSION_TTL_S
-            self._sessions = {k: v for k, v in self._sessions.items() if v[1] > cutoff}
+            self._drop_expired()
             if len(self._sessions) >= MAX_SESSIONS:
                 raise Busy("too many notes in progress")
             note_id = secrets.token_urlsafe(16)
@@ -46,6 +50,7 @@ class NoteService:
 
     def say(self, note_id: str, text: str) -> dict:
         with self._lock:
+            self._drop_expired()
             if note_id not in self._sessions:
                 raise UnknownNote(note_id)
             session = self._sessions[note_id][0]

@@ -14,6 +14,7 @@ _PERSON_RE = re.compile(
 _RELATION_RE = re.compile(r"\b(mom|mum|dad|boss|manager|doctor|dentist|client|team|landlord|wife|husband)\b", re.IGNORECASE)
 _NOT_NAMES = {w.title() for w in (*WEEKDAYS, *MONTHS)} | {
     "Tomorrow", "Today", "Tonight", "Also", "Then", "The", "My", "Our", "His", "Her", "Their", "This", "That", "Next", "Last", "Me", "Them", "Him",
+    "Rs", "Pkr", "Usd", "Dollars", "Rupees", "Euros", "Pounds",
 }
 _EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]*\w\b")
 _PHONE_RE = re.compile(r"(?<![\w,.])\+?\d[\d \-]{7,}\d(?![\w,])")
@@ -38,6 +39,14 @@ _COMPOUND_RE = re.compile(
 )
 
 
+_NUMBER_WORD = rf"(?:\d[\d,]*(?:\.\d+)?(?!\d)|(?:(?:{_SIZE})s?|and|a|half|quarter)(?![a-z]))"
+# A run may start straight after a symbol, as in "rs500".
+_RUN_RE = re.compile(rf"(?:(?<![a-z\d.,])|(?<=\brs)|(?<=\bpkr)|(?<=\busd)){_NUMBER_WORD}(?:\s*{_NUMBER_WORD})*\s*")
+_SYMBOL_BEFORE_RE = re.compile(r"(?:\$|€|£|\brs\.?|\bpkr|\busd)\s?$")
+_CURRENCY_AFTER_RE = re.compile(r"(?:dollars?|rupees?|euros?|pounds?|usd|pkr|rs)\b")
+_CENTS_RE = re.compile(r"\s*(?:,\s*)?(?:and\s+)?(?<![\d.])(\d+)\s*(?:cents?|pence|paise|paisa)\b")
+
+
 def _multiply(match: re.Match) -> str:
     value = float(match.group(1).replace(",", "")) * _SIZES[match.group(2)]
     return f"{value:.2f}".rstrip("0").rstrip(".")
@@ -45,14 +54,34 @@ def _multiply(match: re.Match) -> str:
 
 def find_amount(text: str) -> Optional[str]:
     """The money mentioned, or nothing when it cannot be read with certainty."""
-    if _COMPOUND_RE.search(text):
-        return None
-    match = _MONEY_RE.search(_SIZED_RE.sub(_multiply, text))
-    if not match:
-        return None
-    number = (match.group(2) or match.group(3)).replace(",", "")
-    unit = (match.group(1) or match.group(4)).rstrip(".")
-    return f"{number} {_CURRENCY.get(unit) or _CURRENCY.get(unit.rstrip('s'), unit.upper())}"
+    # Only the run of number words beside a currency is judged, so "a hundred and
+    # 5 eggs" elsewhere in the sentence does not hide "20 dollars".
+    for run in _RUN_RE.finditer(text):
+        symbol = _SYMBOL_BEFORE_RE.search(text[: run.start()])
+        currency = _CURRENCY_AFTER_RE.match(text, run.end())
+        if not symbol and not currency:
+            continue
+        if _COMPOUND_RE.search(run[0]):
+            return None
+        phrase = (symbol[0] if symbol else "") + run[0] + (currency[0] if currency else "")
+        match = _MONEY_RE.search(_SIZED_RE.sub(_multiply, phrase))
+        if not match:
+            continue
+        number = (match.group(2) or match.group(3)).replace(",", "")
+        unit = (match.group(1) or match.group(4)).rstrip(".")
+        rest = text[currency.end() if currency else run.end():]
+        cents = _CENTS_RE.match(rest)
+        if cents:
+            if "." in number or int(cents[1]) > 99:
+                return None
+            number = f"{number}.{int(cents[1]):02d}"
+        elif _CENTS_RE.search(run[0] + rest[:8]):  # "$5 and 50 cents": the run holds both
+            both = re.fullmatch(r"(\d+) and (\d{1,2}) ", run[0])
+            if not both:
+                return None
+            number = f"{both[1]}.{int(both[2]):02d}"
+        return f"{number} {_CURRENCY.get(unit) or _CURRENCY.get(unit.rstrip('s'), unit.upper())}"
+    return None
 
 
 def find_people(segment: str) -> list[str]:

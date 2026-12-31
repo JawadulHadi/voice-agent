@@ -40,7 +40,7 @@ def split(text: str) -> list[tuple[int, int]]:
             start += 1
         while end > start and text[end - 1] in " ,":
             end -= 1
-        if re.search(r"[A-Za-z0-9]", text[start:end]):
+        if any(c.isalnum() for c in text[start:end]):  # any script, not only Latin
             trimmed.append((start, end))
     joined: list[tuple[int, int]] = []
     carried: Optional[int] = None
