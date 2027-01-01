@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from voice_agent.listening import NoteSession
+from voicedesk.listening import NoteSession
 
 TODAY = "2026-12-30"  # a Wednesday
 SCENARIOS = Path(__file__).with_name("data") / "scenarios.jsonl"

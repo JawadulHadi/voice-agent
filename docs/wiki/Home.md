@@ -1,4 +1,4 @@
-# Voice Agent wiki
+# VoiceDesk AI wiki
 
 Say what is on your mind; it writes down what it understood and shows the words
 each line came from.

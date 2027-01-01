@@ -12,9 +12,9 @@ from pathlib import Path
 # Lets this file run by itself (the editor's run button) as well as in the suite.
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / part) for part in ("src", ".")]
 
-from voice_agent import cli  # noqa: E402
-from voice_agent.web.service import NoteService  # noqa: E402
-from voice_agent.web.store import Store  # noqa: E402
+from voicedesk import cli  # noqa: E402
+from voicedesk.web.service import NoteService  # noqa: E402
+from voicedesk.web.store import Store  # noqa: E402
 
 
 class CliTests(unittest.TestCase):

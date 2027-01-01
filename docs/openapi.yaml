@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Voice Agent local API
+  title: VoiceDesk AI local API
   version: 0.1.0
   description: Served on 127.0.0.1 only. No authentication.
 servers:

@@ -31,8 +31,8 @@ extension.
 You will see:
 
 ```text
-Voice Agent is running at http://localhost:8000
-Saved notes go to C:\...\voice_agent.db
+VoiceDesk AI is running at http://localhost:8000
+Saved notes go to C:\...\voicedesk.db
 Press Ctrl+C to stop.
 ```
 
@@ -56,7 +56,7 @@ python run.py --help
 
 ```bash
 pip install -e .
-voice-agent
+voicedesk-ai
 ```
 
 The first run of `pip` downloads the build tool `setuptools`.
@@ -65,7 +65,7 @@ The first run of `pip` downloads the build tool `setuptools`.
 
 | What you see | What to do |
 | --- | --- |
-| `No module named voice_agent` | Start with `python run.py` from the project folder |
+| `No module named voicedesk` | Start with `python run.py` from the project folder |
 | `python is not recognized` | Install Python and tick **Add Python to PATH**, then open a new terminal |
 | `start.bat` closes or shows an error | Read the message it prints, then check `python --version` |
 | It started on 8001 instead of 8000 | Another program, or another copy of this app, has 8000. Use the address printed |

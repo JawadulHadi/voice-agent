@@ -3,7 +3,7 @@
 ## What is stored
 
 Only notes you confirmed with "yes": the written lines and what was heard, in a
-SQLite file (`voice_agent.db` by default) in the folder you started the app from.
+SQLite file (`voicedesk.db` by default) in the folder you started the app from.
 
 Unsaved notes are held in memory. They go when you cancel them or the app stops.
 After an hour of inactivity a note can no longer be added to or saved, and it is
@@ -32,7 +32,7 @@ Words you take back with "scratch that" are removed from the note.
 ## Deleting your data
 
 Stop the app and delete the database file named on the "Saved notes go to" line
-it prints when it starts. That is `voice_agent.db` unless you chose another file
+it prints when it starts. That is `voicedesk.db` unless you chose another file
 with `--db`. This removes every note saved in that file.
 
 The file is not encrypted. Anyone who can read your files can read it.

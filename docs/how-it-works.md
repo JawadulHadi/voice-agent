@@ -18,7 +18,7 @@ handles audio.
 ## Code
 
 ```text
-src/voice_agent/
+src/voicedesk/
   listening/
     session.py    commands, corrections, removals, read-back, saving rules
     segments.py   where one thought ends and the next begins
@@ -39,7 +39,7 @@ src/voice_agent/
 reused on its own:
 
 ```python
-from voice_agent.listening import NoteSession
+from voicedesk.listening import NoteSession
 
 session = NoteSession("2026-01-31")
 session.hear("Remind me to call Ali tomorrow")

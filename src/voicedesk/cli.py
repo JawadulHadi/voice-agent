@@ -20,10 +20,10 @@ PORTS_TO_TRY = 10
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="voice-agent", description="Listens, then writes down what it understood."
+        prog="voicedesk-ai", description="Listens, then writes down what it understood."
     )
-    parser.add_argument("--version", action="version", version=f"voice-agent {__version__}")
-    parser.add_argument("--db", default="voice_agent.db", help="SQLite file (default: %(default)s)")
+    parser.add_argument("--version", action="version", version=f"voicedesk-ai {__version__}")
+    parser.add_argument("--db", default="voicedesk.db", help="SQLite file (default: %(default)s)")
     commands = parser.add_subparsers(dest="command")
 
     serve = commands.add_parser("serve", help="start the app and open the browser (the default)")
@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     url = f"http://localhost:{server.server_address[1]}"
-    print(f"Voice Agent is running at {url}")
+    print(f"VoiceDesk AI is running at {url}")
     print(f"Saved notes go to {Path(args.db).resolve()}")
     print("Press Ctrl+C to stop.", flush=True)
     if not args.no_browser:

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "voicedesk-ai"
 version = "0.1.0"
-description = "A voice agent that writes down what it understood, with the words behind every line."
+description = "A VoiceDesk AI that writes down what it understood, with the words behind every line."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "JawadulHadi" }]
@@ -18,13 +18,13 @@ classifiers = [
 ]
 
 [project.scripts]
-voice-agent = "voice_agent.cli:main"
+voicedesk-ai = "voicedesk.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"voice_agent.web" = ["static/*"]
+"voicedesk.web" = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

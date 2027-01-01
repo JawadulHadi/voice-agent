@@ -43,7 +43,7 @@ installation check.
 ## Releasing
 
 1. Move the `CHANGELOG.md` entries under a new version and date.
-2. Set the same version in `pyproject.toml`, `src/voice_agent/__init__.py` and
+2. Set the same version in `pyproject.toml`, `src/voicedesk/__init__.py` and
    `docs/openapi.yaml`.
 3. Merge, then tag: `git tag v0.1.0 && git push origin v0.1.0`.
 

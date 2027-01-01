@@ -15,7 +15,7 @@ sentence.
 Names need a capital letter, and must follow a word like call, email or with.
 
 **Where are my notes?**
-In `voice_agent.db` in the folder you started the app from.
+In `voicedesk.db` in the folder you started the app from.
 
 **Can several people use it over a network?**
 No. There is no login, so it only accepts connections from your own computer.

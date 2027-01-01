@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / part) for part in ("src", ".")]
 
 from tests.support import listen, scenarios  # noqa: E402
-from voice_agent.listening import NoteSession  # noqa: E402
+from voicedesk.listening import NoteSession  # noqa: E402
 
 
 class ScenarioTests(unittest.TestCase):

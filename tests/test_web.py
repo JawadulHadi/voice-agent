@@ -17,10 +17,10 @@ from unittest import mock
 sys.path[:0] = [str(Path(__file__).resolve().parents[1] / part) for part in ("src", ".")]
 
 from tests.support import TODAY  # noqa: E402
-from voice_agent.web import service  # noqa: E402
-from voice_agent.web.server import make_server  # noqa: E402
-from voice_agent.web.service import Busy, NoteService, UnknownNote  # noqa: E402
-from voice_agent.web.store import Store  # noqa: E402
+from voicedesk.web import service  # noqa: E402
+from voicedesk.web.server import make_server  # noqa: E402
+from voicedesk.web.service import Busy, NoteService, UnknownNote  # noqa: E402
+from voicedesk.web.store import Store  # noqa: E402
 
 
 class AppTest(unittest.TestCase):
@@ -137,7 +137,7 @@ class ServerTests(AppTest):
                 self.assertNotIn("unsafe-inline", headers["Content-Security-Policy"])
 
     def test_no_other_file_can_be_requested(self) -> None:
-        for path in ("/server.py", "/../store.py", "/static/index.html", "/voice_agent.db"):
+        for path in ("/server.py", "/../store.py", "/static/index.html", "/voicedesk.db"):
             with self.subTest(path=path):
                 self.assertEqual(self.request(path)[0], 404)
 

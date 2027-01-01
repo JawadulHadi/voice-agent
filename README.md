@@ -1,4 +1,4 @@
-# Voice Agent
+# VoiceDesk AI
 
 **Say what is on your mind. It writes down what it understood, and shows you the
 words each line came from.**
@@ -70,7 +70,7 @@ only understands the phrasings it was taught. See
 
 ## Privacy
 
-- Notes are stored in `voice_agent.db` on your computer, and only after "yes".
+- Notes are stored in `voicedesk.db` on your computer, and only after "yes".
 - The server accepts connections from your computer only.
 - **The microphone is the exception:** Chrome and Edge send audio to their maker
   to turn it into text. Typing never leaves your computer.
@@ -81,7 +81,7 @@ Details: [Privacy](docs/privacy.md).
 
 ```text
 run.py, start.bat     start the app
-src/voice_agent/
+src/voicedesk/
   listening/          speech text to written lines
   web/                local server, storage and the page
   cli.py              command line
