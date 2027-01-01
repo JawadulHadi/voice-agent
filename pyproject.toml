@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "voice-agent"
+name = "voicedesk-ai"
 version = "0.1.0"
 description = "A voice agent that writes down what it understood, with the words behind every line."
 readme = "README.md"

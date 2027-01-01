@@ -7,7 +7,7 @@ each line came from.
 - [FAQ](FAQ)
 
 Full documentation lives with the code:
-[README](https://github.com/JawadulHadi/voice-agent#readme) ·
-[User guide](https://github.com/JawadulHadi/voice-agent/blob/main/docs/user-guide.md) ·
-[How it works](https://github.com/JawadulHadi/voice-agent/blob/main/docs/how-it-works.md) ·
-[Contributing](https://github.com/JawadulHadi/voice-agent/blob/main/CONTRIBUTING.md)
+[README](https://github.com/JawadulHadi/voicedesk-ai#readme) ·
+[User guide](https://github.com/JawadulHadi/voicedesk-ai/blob/main/docs/user-guide.md) ·
+[How it works](https://github.com/JawadulHadi/voicedesk-ai/blob/main/docs/how-it-works.md) ·
+[Contributing](https://github.com/JawadulHadi/voicedesk-ai/blob/main/CONTRIBUTING.md)

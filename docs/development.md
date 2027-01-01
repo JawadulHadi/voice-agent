@@ -54,9 +54,9 @@ wiki repository only after a first page is made in the browser (**Wiki** tab,
 **Create the first page**). After that:
 
 ```bash
-git clone https://github.com/JawadulHadi/voice-agent.wiki.git
-cp docs/wiki/*.md voice-agent.wiki/
-cd voice-agent.wiki && git add . && git commit -m "Update wiki" && git push
+git clone https://github.com/JawadulHadi/voicedesk-ai.wiki.git
+cp docs/wiki/*.md voicedesk-ai.wiki/
+cd voicedesk-ai.wiki && git add . && git commit -m "Update wiki" && git push
 ```
 
 On a free GitHub plan, a wiki is available for public repositories only.

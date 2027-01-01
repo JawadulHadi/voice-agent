@@ -11,8 +11,8 @@
 ## Get the code
 
 ```bash
-git clone https://github.com/JawadulHadi/voice-agent.git
-cd voice-agent
+git clone https://github.com/JawadulHadi/voicedesk-ai.git
+cd voicedesk-ai
 ```
 
 ## Start it
